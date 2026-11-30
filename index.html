@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-title" content="Мой день">
   <meta name="theme-color" content="#ffffff">
   <meta name="format-detection" content="telephone=no">
-  <title>Ассистент</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <title>Мой день</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="app">
@@ -28,16 +28,14 @@
       </section>
 
       <section class="screen" id="screen-habits" data-screen="habits" hidden>
-        <header class="screen-header screen-header-row">
-          <div>
-            <h1>Привычки</h1>
-            <p class="subtitle">Серии и календарь</p>
-          </div>
-          <button class="icon-btn add-btn" id="habit-add" type="button" aria-label="Добавить привычку">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
+        <header class="screen-header">
+          <h1>Привычки</h1>
+          <p class="subtitle">Серии и календарь</p>
         </header>
-        <div class="habit-list" id="habits-list"></div>
+        <div class="glass-card">
+          <p class="card-title">Модуль в разработке</p>
+          <p class="card-text">Здесь будут привычки, отметки выполнения и календарь месяца.</p>
+        </div>
       </section>
 
       <section class="screen" id="screen-planner" data-screen="planner" hidden>
@@ -106,13 +104,8 @@
       </div>
     </nav>
 
-    <div class="sheet-backdrop" id="sheet" hidden>
-      <div class="sheet" id="sheet-panel" role="dialog" aria-modal="true"></div>
-    </div>
-
   </div>
 
-  <script src="app.js?v=2"></script>
-  <script src="habits.js?v=2"></script>
+  <script src="app.js"></script>
 </body>
 </html>
