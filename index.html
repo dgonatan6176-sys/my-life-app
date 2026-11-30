@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Мой день">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="format-detection" content="telephone=no">
+  <title>Мой день</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+
+    <main class="screens">
+
+      <section class="screen" id="screen-home" data-screen="home">
+        <header class="screen-header">
+          <h1>Главная</h1>
+          <p class="subtitle">Краткая сводка</p>
+        </header>
+        <div class="glass-card">
+          <p class="card-title">Сводка</p>
+          <p class="card-text">Здесь появится краткая информация из всех модулей.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="screen-habits" data-screen="habits" hidden>
+        <header class="screen-header">
+          <h1>Привычки</h1>
+          <p class="subtitle">Серии и календарь</p>
+        </header>
+        <div class="glass-card">
+          <p class="card-title">Модуль в разработке</p>
+          <p class="card-text">Здесь будут привычки, отметки выполнения и календарь месяца.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="screen-planner" data-screen="planner" hidden>
+        <header class="screen-header">
+          <h1>Планер</h1>
+          <p class="subtitle">Задачи и сроки</p>
+        </header>
+        <div class="glass-card">
+          <p class="card-title">Модуль в разработке</p>
+          <p class="card-text">Здесь будет список задач с заметками и дедлайнами.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="screen-finance" data-screen="finance" hidden>
+        <header class="screen-header">
+          <h1>Финансы</h1>
+          <p class="subtitle">Доходы и расходы</p>
+        </header>
+        <div class="glass-card">
+          <p class="card-title">Модуль в разработке</p>
+          <p class="card-text">Здесь будут записи доходов и расходов и диаграмма.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="screen-settings" data-screen="settings" hidden>
+        <header class="screen-header">
+          <h1>Настройки</h1>
+          <p class="subtitle">Профиль и данные</p>
+        </header>
+        <div class="glass-card">
+          <p class="card-title">Модуль в разработке</p>
+          <p class="card-text">Здесь будут настройки приложения, профиль, экспорт и импорт данных.</p>
+        </div>
+      </section>
+
+    </main>
+
+    <nav class="tabbar" aria-label="Основная навигация">
+      <div class="tabbar-inner">
+        <span class="tab-indicator" aria-hidden="true"></span>
+
+        <button class="tab is-active" type="button" data-tab="home" aria-label="Главная" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.8H9.2v5.8H5A1.5 1.5 0 0 1 3.5 19z"/></svg>
+          <span>Главная</span>
+        </button>
+
+        <button class="tab" type="button" data-tab="habits" aria-label="Привычки">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.4 2.6 2.6 4.9-5.3"/></svg>
+          <span>Привычки</span>
+        </button>
+
+        <button class="tab" type="button" data-tab="planner" aria-label="Планер">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.2 1.2 2.1-2.4M3.8 11.9 5 13.1l2.1-2.4M3.8 17.4 5 18.6l2.1-2.4"/></svg>
+          <span>Планер</span>
+        </button>
+
+        <button class="tab" type="button" data-tab="finance" aria-label="Финансы">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
+          <span>Финансы</span>
+        </button>
+
+        <button class="tab" type="button" data-tab="settings" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.3"/><circle cx="8" cy="17" r="2.3"/></svg>
+          <span>Настройки</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
