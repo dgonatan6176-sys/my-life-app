@@ -625,6 +625,160 @@ body::before {
   color: var(--text-secondary);
 }
 
+/* ---------- Модуль «Планер» ---------- */
+
+.segment {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 20px;
+  background: rgba(120, 120, 128, 0.12);
+}
+
+.segment-btn {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.segment-btn.is-active {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgba(20, 30, 60, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+}
+
+.task-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-title {
+  max-width: 100%;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  transition: color 0.2s ease;
+}
+
+.task-due {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.task-row.is-done .task-title {
+  color: rgba(60, 60, 67, 0.5);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.task-row.is-done .task-due {
+  color: rgba(60, 60, 67, 0.4);
+}
+
+.task-row.is-done {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.task-row.is-overdue .task-due {
+  color: #ff3b30;
+  font-weight: 600;
+}
+
+.sheet-sub.is-overdue {
+  color: #ff3b30;
+  font-weight: 600;
+}
+
+.task-notes {
+  margin-bottom: 4px;
+  font-size: 16px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.task-notes.is-empty {
+  color: var(--text-secondary);
+}
+
+.menu-actions .btn-wide {
+  flex: none;
+  width: 100%;
+  margin-top: 16px;
+}
+
+.menu-actions .btn-wide + .sheet-actions {
+  margin-top: 10px;
+}
+
+.sheet-form .field-area {
+  height: auto;
+  min-height: 96px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.field-label {
+  display: block;
+  margin: 16px 0 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.due-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.due-row .field-date {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.due-row .due-clear {
+  flex: none;
+  width: auto;
+  padding: 0 18px;
+  height: 50px;
+}
+
 /* ---------- Узкие экраны (iPhone SE, mini) ---------- */
 
 @media (max-width: 374px) {
@@ -634,6 +788,15 @@ body::before {
 
   .tab {
     font-size: 9.5px;
+  }
+
+  .segment {
+    gap: 2px;
+  }
+
+  .segment-btn {
+    padding: 0 2px;
+    font-size: 12.5px;
   }
 }
 
@@ -645,5 +808,9 @@ body::before {
   .habit-row,
   .sheet {
     background: rgba(255, 255, 255, 0.94);
+  }
+
+  .segment-btn.is-active {
+    background: #ffffff;
   }
 }
