@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="format-detection" content="telephone=no">
   <title>Мой день</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="app">
@@ -55,14 +55,20 @@
       </section>
 
       <section class="screen" id="screen-finance" data-screen="finance" hidden>
-        <header class="screen-header">
-          <h1>Финансы</h1>
-          <p class="subtitle">Доходы и расходы</p>
+        <header class="screen-header screen-header-row">
+          <div>
+            <h1>Финансы</h1>
+            <p class="subtitle">Доходы и расходы</p>
+          </div>
+          <button class="icon-btn add-btn" id="fin-add" type="button" aria-label="Добавить операцию">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         </header>
-        <div class="glass-card">
-          <p class="card-title">Модуль в разработке</p>
-          <p class="card-text">Здесь будут записи доходов и расходов и диаграмма.</p>
-        </div>
+        <div class="glass-card fin-summary" id="fin-summary"></div>
+        <div class="glass-card fin-chart" id="fin-chart"></div>
+        <h2 class="section-title">Операции</h2>
+        <div class="segment" id="fin-filter" role="group" aria-label="Фильтр операций"></div>
+        <div class="habit-list" id="fin-list"></div>
       </section>
 
       <section class="screen" id="screen-settings" data-screen="settings" hidden>
@@ -118,5 +124,6 @@
   <script src="app.js?v=2"></script>
   <script src="habits.js?v=2"></script>
   <script src="planner.js?v=3"></script>
+  <script src="finance.js?v=4"></script>
 </body>
 </html>
