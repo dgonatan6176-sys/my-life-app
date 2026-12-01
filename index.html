@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="format-detection" content="telephone=no">
   <title>Мой день</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div class="app">
@@ -76,10 +76,10 @@
           <h1>Настройки</h1>
           <p class="subtitle">Профиль и данные</p>
         </header>
-        <div class="glass-card">
-          <p class="card-title">Модуль в разработке</p>
-          <p class="card-text">Здесь будут настройки приложения, профиль, экспорт и импорт данных.</p>
-        </div>
+        <div class="glass-card set-card" id="set-profile"></div>
+        <div class="glass-card set-card" id="set-backup"></div>
+        <div class="glass-card set-card" id="set-about"></div>
+        <input class="visually-hidden" id="import-file" type="file" accept=".json,application/json,text/plain" tabindex="-1" aria-hidden="true">
       </section>
 
     </main>
@@ -125,5 +125,6 @@
   <script src="habits.js?v=2"></script>
   <script src="planner.js?v=3"></script>
   <script src="finance.js?v=4"></script>
+  <script src="settings.js?v=5"></script>
 </body>
 </html>
