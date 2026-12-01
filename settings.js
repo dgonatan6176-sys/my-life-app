@@ -2,7 +2,7 @@
   'use strict';
 
   var APP_ID = 'my-life-app';
-  var APP_NAME = 'Мой день';
+  var APP_NAME = 'MODO';
   var APP_VERSION = '1.0.0';
   var FORMAT_VERSION = 1;
 
