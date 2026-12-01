@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="format-detection" content="telephone=no">
   <title>Мой день</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="app">
@@ -18,13 +18,11 @@
 
       <section class="screen" id="screen-home" data-screen="home">
         <header class="screen-header">
-          <h1>Главная</h1>
-          <p class="subtitle">Краткая сводка</p>
+          <p class="home-date" id="home-date"></p>
+          <h1 id="home-title">Главная</h1>
+          <p class="subtitle">Сводка на сегодня</p>
         </header>
-        <div class="glass-card">
-          <p class="card-title">Сводка</p>
-          <p class="card-text">Здесь появится краткая информация из всех модулей.</p>
-        </div>
+        <div class="home-cards" id="home-cards"></div>
       </section>
 
       <section class="screen" id="screen-habits" data-screen="habits" hidden>
@@ -126,5 +124,6 @@
   <script src="planner.js?v=3"></script>
   <script src="finance.js?v=4"></script>
   <script src="settings.js?v=5"></script>
+  <script src="home.js?v=6"></script>
 </body>
 </html>
