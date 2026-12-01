@@ -12,6 +12,9 @@
     { id: 'done', label: 'Выполненные' }
   ];
 
+  var CATEGORIES = ['Работа', 'Дом', 'Растения', 'Принтер', 'Приложение', 'Прочее'];
+  var DEFAULT_CATEGORY = 'Прочее';
+
   var ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 12.5 3.6 3.6 7.4-8"/></svg>';
   var ICON_CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 
@@ -27,6 +30,12 @@
 
   var tasks = load();
   var filter = 'all';
+  var catFilter = 'all';
+  var catEl = document.createElement('div');
+  catEl.className = 'chips';
+  catEl.setAttribute('role', 'group');
+  catEl.setAttribute('aria-label', 'Фильтр по категориям');
+  filterEl.parentNode.insertBefore(catEl, filterEl.nextSibling);
   var saveFailed = false;
 
   /* ---------- Даты ---------- */
@@ -79,6 +88,10 @@
     return !task.done && !!task.due && task.due < dateKey(new Date());
   }
 
+  function normCategory(value) {
+    return CATEGORIES.indexOf(value) !== -1 ? value : DEFAULT_CATEGORY;
+  }
+
   /* ---------- Хранение ---------- */
 
   function load() {
@@ -100,6 +113,7 @@
             id: item.id,
             title: item.title,
             notes: typeof item.notes === 'string' ? item.notes : '',
+            category: normCategory(item.category),
             due: isValidKey(item.due) ? item.due : '',
             done: item.done === true,
             doneAt: typeof item.doneAt === 'number' ? item.doneAt : 0,
@@ -178,6 +192,9 @@
   function visibleTasks() {
     return tasks
       .filter(function (task) {
+        if (catFilter !== 'all' && task.category !== catFilter) {
+          return false;
+        }
         if (filter === 'active') {
           return !task.done;
         }
@@ -200,6 +217,20 @@
         render();
       });
       filterEl.appendChild(btn);
+    });
+  }
+
+  function renderCategories() {
+    catEl.textContent = '';
+    ['all'].concat(CATEGORIES).forEach(function (name) {
+      var btn = el('button', 'chip' + (catFilter === name ? ' is-active' : ''), name === 'all' ? 'Все категории' : name);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', catFilter === name ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        catFilter = name;
+        render();
+      });
+      catEl.appendChild(btn);
     });
   }
 
@@ -239,7 +270,10 @@
     info.type = 'button';
     info.setAttribute('aria-label', 'Открыть задачу: ' + task.title);
     info.appendChild(el('span', 'task-title', task.title));
-    info.appendChild(el('span', 'task-due', dueLabel(task)));
+    var meta = el('span', 'task-meta');
+    meta.appendChild(el('span', 'task-cat', task.category));
+    meta.appendChild(el('span', 'task-due', dueLabel(task)));
+    info.appendChild(meta);
     info.addEventListener('click', function () {
       openDetails(task.id);
     });
@@ -253,6 +287,9 @@
     if (tasks.length === 0) {
       return ['Пока нет задач', 'Нажмите кнопку «плюс» вверху, чтобы добавить первую.'];
     }
+    if (catFilter !== 'all') {
+      return ['Нет задач в категории «' + catFilter + '»', 'Выберите другой фильтр или добавьте задачу.'];
+    }
     if (filter === 'done') {
       return ['Нет выполненных задач', 'Отмеченные задачи появятся здесь.'];
     }
@@ -261,6 +298,7 @@
 
   function render() {
     renderFilter();
+    renderCategories();
     listEl.textContent = '';
 
     if (saveFailed) {
@@ -360,6 +398,16 @@
     dueRow.appendChild(due);
     dueRow.appendChild(clear);
 
+    var catLabel = el('label', 'field-label', 'Категория');
+    var cat = el('select', 'field field-select');
+    cat.setAttribute('aria-label', 'Категория');
+    CATEGORIES.forEach(function (name) {
+      var option = el('option', '', name);
+      option.value = name;
+      cat.appendChild(option);
+    });
+    cat.value = task ? task.category : DEFAULT_CATEGORY;
+
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
     var submit = el('button', 'btn btn-primary', task ? 'Сохранить' : 'Добавить');
@@ -383,11 +431,13 @@
         task.title = name;
         task.notes = notes.value.trim();
         task.due = dueValue;
+        task.category = normCategory(cat.value);
       } else {
         tasks.push({
           id: newId(),
           title: name,
           notes: notes.value.trim(),
+          category: normCategory(cat.value),
           due: dueValue,
           done: false,
           doneAt: 0,
@@ -404,6 +454,8 @@
     form.appendChild(notes);
     form.appendChild(dueLabelEl);
     form.appendChild(dueRow);
+    form.appendChild(catLabel);
+    form.appendChild(cat);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -465,6 +517,10 @@
     var statusClass = isOverdue(task) ? 'is-overdue' : '';
     var subtitle = task.done && task.due ? 'Выполнено · срок: ' + formatDue(task.due) : status;
     panelEl.appendChild(buildSheetHeader(task.title, subtitle, statusClass));
+
+    var catRow = el('p', 'task-meta');
+    catRow.appendChild(el('span', 'task-cat', task.category));
+    panelEl.appendChild(catRow);
 
     if (task.notes) {
       panelEl.appendChild(el('p', 'task-notes', task.notes));
