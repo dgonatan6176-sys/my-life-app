@@ -1054,6 +1054,210 @@ body::before {
   background-size: 20px 20px;
 }
 
+/* ---------- Раздел «Настройки» ---------- */
+
+.set-card {
+  margin-bottom: 16px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+  opacity: 0;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 16px;
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(10, 132, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 0.5px rgba(10, 132, 255, 0.18);
+  color: var(--accent);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.avatar svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.profile-texts {
+  min-width: 0;
+}
+
+.profile-name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-name.is-empty {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.profile-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.set-form .field-label {
+  display: block;
+  margin: 0 0 6px 4px;
+}
+
+.set-save {
+  flex: none;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.set-counts {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.set-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.set-actions .btn {
+  flex: none;
+  width: 100%;
+}
+
+.set-status {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.set-status:empty {
+  display: none;
+}
+
+.set-status.is-ok {
+  color: #1f9d55;
+}
+
+.set-status.is-error {
+  color: #e0393e;
+}
+
+.info-rows {
+  margin: 8px 0 4px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+  font-size: 16px;
+}
+
+.info-value {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.info-rows + .card-text {
+  margin-top: 12px;
+}
+
+.err-list {
+  margin: 4px 0 0 20px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #e0393e;
+  overflow-wrap: anywhere;
+}
+
+.err-list li + li {
+  margin-top: 6px;
+}
+
+.cmp {
+  display: flex;
+  flex-direction: column;
+}
+
+.cmp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(56px, auto);
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+  font-size: 16px;
+}
+
+.cmp-row.is-head {
+  padding-top: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cmp-now,
+.cmp-new {
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cmp-new {
+  font-weight: 700;
+}
+
+.cmp-row.is-head .cmp-new {
+  font-weight: 600;
+}
+
+.warn-text {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #e0393e;
+}
+
 /* ---------- Узкие экраны (iPhone SE, mini) ---------- */
 
 @media (max-width: 374px) {
