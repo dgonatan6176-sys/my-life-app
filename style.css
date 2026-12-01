@@ -1258,6 +1258,218 @@ body::before {
   color: #e0393e;
 }
 
+/* ---------- Экран «Главная» ---------- */
+
+.home-date {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.screen-header h1#home-title {
+  overflow-wrap: anywhere;
+}
+
+.home-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-card {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: transform 0.15s ease;
+}
+
+.home-card:active {
+  transform: scale(0.985);
+}
+
+.home-card > span,
+.home-card-body > span {
+  display: block;
+}
+
+.home-card-head {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.home-chevron {
+  display: flex !important;
+  color: var(--text-secondary);
+}
+
+.home-chevron svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.home-main {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 10px;
+}
+
+.home-big {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.home-big.is-long {
+  font-size: 26px;
+}
+
+.home-unit {
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.progress {
+  height: 8px;
+  margin-top: 14px;
+  border-radius: 4px;
+  background: rgba(120, 120, 128, 0.16);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.5s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.progress-fill.is-complete {
+  background: #1f9d55;
+}
+
+.home-caption {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.home-empty {
+  margin-top: 6px;
+}
+
+.home-empty-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.home-empty-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.hp-group {
+  margin-top: 12px;
+}
+
+.hp-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.hp-label.is-overdue {
+  color: #e0393e;
+}
+
+.hp-item {
+  display: flex !important;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 16px;
+}
+
+.hp-item + .hp-item {
+  border-top: 0.5px solid rgba(0, 0, 0, 0.07);
+}
+
+.hp-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hp-when {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.hp-item.is-overdue .hp-when {
+  color: #e0393e;
+  font-weight: 600;
+}
+
+.hp-more {
+  padding-top: 4px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.home-month {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.home-balance {
+  margin: 4px 0 16px;
+}
+
+.home-balance.is-negative {
+  color: #e0393e;
+}
+
+.home-card .fin-pair {
+  display: grid !important;
+}
+
+.home-card .fin-stat {
+  display: block;
+}
+
+.home-card .fin-stat > span {
+  display: block;
+}
+
 /* ---------- Узкие экраны (iPhone SE, mini) ---------- */
 
 @media (max-width: 374px) {
@@ -1298,6 +1510,12 @@ body::before {
     font-size: 12.5px;
   }
 
+  .home-card .fin-stat-value.is-long {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
   .fin-icon {
     width: 40px;
     height: 40px;
@@ -1311,6 +1529,14 @@ body::before {
   .legend-row {
     gap: 8px;
     font-size: 14px;
+  }
+
+  .home-big {
+    font-size: 30px;
+  }
+
+  .home-big.is-long {
+    font-size: 22px;
   }
 }
 
