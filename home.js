@@ -1,0 +1,412 @@
+(function () {
+  'use strict';
+
+  // Главная ничего не хранит сама: она каждый раз читает данные из хранилищ других модулей.
+  var KEY_HABITS = 'mylife.habits.v1';
+  var KEY_PLANNER = 'mylife.planner.v1';
+  var KEY_FINANCE = 'mylife.finance.v1';
+  var KEY_PROFILE = 'mylife.profile.v1';
+
+  var MAX_KOP = 99999999999;
+  var NBSP = ' ';
+  var UPCOMING_DAYS = 7;
+  var MAX_ROWS = 3;
+
+  var WEEKDAYS = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+  var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+  var ICON_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>';
+
+  var dateEl = document.getElementById('home-date');
+  var titleEl = document.getElementById('home-title');
+  var cardsEl = document.getElementById('home-cards');
+
+  if (!dateEl || !titleEl || !cardsEl) {
+    return;
+  }
+
+  /* ---------- Даты ---------- */
+
+  function pad(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  function dateKey(date) {
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function isValidKey(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return false;
+    }
+    var p = value.split('-');
+    return dateKey(new Date(+p[0], +p[1] - 1, +p[2])) === value;
+  }
+
+  function addDays(key, delta) {
+    var p = key.split('-');
+    var date = new Date(+p[0], +p[1] - 1, +p[2], 12, 0, 0, 0);
+    date.setDate(date.getDate() + delta);
+    return dateKey(date);
+  }
+
+  // «Вчера», «Завтра» или «5 дек» (с годом, если год не текущий)
+  function formatDue(key, today) {
+    if (key === today) {
+      return 'Сегодня';
+    }
+    if (key === addDays(today, 1)) {
+      return 'Завтра';
+    }
+    if (key === addDays(today, -1)) {
+      return 'Вчера';
+    }
+    var p = key.split('-');
+    var text = +p[2] + ' ' + MONTHS_SHORT[+p[1] - 1];
+    if (p[0] !== today.slice(0, 4)) {
+      text += ' ' + p[0];
+    }
+    return text;
+  }
+
+  function greeting(hour) {
+    if (hour >= 5 && hour < 12) {
+      return 'Доброе утро';
+    }
+    if (hour >= 12 && hour < 18) {
+      return 'Добрый день';
+    }
+    if (hour >= 18 && hour < 23) {
+      return 'Добрый вечер';
+    }
+    return 'Доброй ночи';
+  }
+
+  function plural(n, one, few, many) {
+    var m10 = n % 10;
+    var m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) {
+      return one;
+    }
+    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) {
+      return few;
+    }
+    return many;
+  }
+
+  /* ---------- Чтение данных других модулей (только чтение) ---------- */
+
+  function readJson(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function readHabits() {
+    var data = readJson(KEY_HABITS);
+    if (!Array.isArray(data)) {
+      return [];
+    }
+    return data
+      .filter(function (item) {
+        return item && typeof item.id === 'string' && typeof item.name === 'string';
+      })
+      .map(function (item) {
+        return { id: item.id, name: item.name, done: item.done && typeof item.done === 'object' ? item.done : {} };
+      });
+  }
+
+  function readTasks() {
+    var data = readJson(KEY_PLANNER);
+    if (!Array.isArray(data)) {
+      return [];
+    }
+    return data
+      .filter(function (item) {
+        return item && typeof item.id === 'string' && typeof item.title === 'string';
+      })
+      .map(function (item) {
+        return {
+          id: item.id,
+          title: item.title,
+          due: isValidKey(item.due) ? item.due : '',
+          done: item.done === true,
+          createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
+        };
+      });
+  }
+
+  function readOps() {
+    var data = readJson(KEY_FINANCE);
+    if (!Array.isArray(data)) {
+      return [];
+    }
+    var result = [];
+    data.forEach(function (item) {
+      if (!item || typeof item.id !== 'string' || (item.type !== 'income' && item.type !== 'expense')) {
+        return;
+      }
+      if (typeof item.amount !== 'number' || item.amount % 1 !== 0 || !(item.amount > 0) || item.amount > MAX_KOP) {
+        return;
+      }
+      var createdAt = typeof item.createdAt === 'number' ? item.createdAt : 0;
+      result.push({
+        type: item.type,
+        amount: item.amount,
+        date: isValidKey(item.date) ? item.date : dateKey(createdAt ? new Date(createdAt) : new Date())
+      });
+    });
+    return result;
+  }
+
+  function readName() {
+    var profile = readJson(KEY_PROFILE);
+    if (profile && typeof profile === 'object' && typeof profile.name === 'string') {
+      return profile.name.trim();
+    }
+    return '';
+  }
+
+  /* ---------- Деньги ---------- */
+
+  function formatMoney(kop) {
+    var abs = Math.abs(kop);
+    var rub = Math.floor(abs / 100);
+    var rest = abs % 100;
+    var text = String(rub).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+    if (rest) {
+      text += ',' + pad(rest);
+    }
+    return text + NBSP + '₽';
+  }
+
+  /* ---------- Вспомогательное для интерфейса ---------- */
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  // Карточка целиком — кнопка: нажатие открывает соответствующий раздел
+  function makeCard(target, title) {
+    var card = el('button', 'glass-card home-card');
+    card.type = 'button';
+    card.setAttribute('data-go', target);
+    card.setAttribute('aria-label', 'Открыть раздел «' + title + '»');
+
+    var head = el('span', 'home-card-head');
+    head.appendChild(el('span', 'card-title', title));
+    var chevron = el('span', 'home-chevron');
+    chevron.innerHTML = ICON_CHEVRON;
+    head.appendChild(chevron);
+
+    var body = el('span', 'home-card-body');
+    card.appendChild(head);
+    card.appendChild(body);
+
+    card.addEventListener('click', function () {
+      var tab = document.querySelector('.tab[data-tab="' + target + '"]');
+      if (tab) {
+        tab.click();
+      }
+    });
+    return { root: card, body: body };
+  }
+
+  function emptyBlock(title, hint) {
+    var box = el('span', 'home-empty');
+    box.appendChild(el('span', 'home-empty-title', title));
+    box.appendChild(el('span', 'home-empty-hint', hint));
+    return box;
+  }
+
+  /* ---------- Карточка «Привычки» ---------- */
+
+  function buildHabitsCard(habits, today) {
+    var card = makeCard('habits', 'Привычки');
+    var total = habits.length;
+
+    if (total === 0) {
+      card.body.appendChild(emptyBlock('Привычек пока нет', 'Добавьте первую в разделе «Привычки».'));
+      return card.root;
+    }
+
+    var done = habits.filter(function (habit) {
+      return !!habit.done[today];
+    }).length;
+    var pct = Math.round(done / total * 100);
+
+    var main = el('span', 'home-main');
+    main.appendChild(el('span', 'home-big', done + ' из ' + total));
+    main.appendChild(el('span', 'home-unit', 'выполнено сегодня'));
+    card.body.appendChild(main);
+
+    var track = el('span', 'progress');
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', 'Выполнено привычек сегодня');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(pct));
+    var fill = el('span', 'progress-fill' + (done === total ? ' is-complete' : ''));
+    fill.style.width = pct + '%';
+    track.appendChild(fill);
+    card.body.appendChild(track);
+
+    card.body.appendChild(el('span', 'home-caption',
+      done === total ? 'Все привычки выполнены' : pct + '% · всего привычек: ' + total));
+    return card.root;
+  }
+
+  /* ---------- Карточка «Планер» ---------- */
+
+  function byDueThenCreated(a, b) {
+    if (a.due !== b.due) {
+      return a.due < b.due ? -1 : 1;
+    }
+    return a.createdAt - b.createdAt;
+  }
+
+  function buildGroup(label, kind, items, today, showWhen) {
+    var group = el('span', 'hp-group');
+    group.appendChild(el('span', 'hp-label' + (kind === 'overdue' ? ' is-overdue' : ''), label + ' · ' + items.length));
+    items.slice(0, MAX_ROWS).forEach(function (task) {
+      var row = el('span', 'hp-item' + (kind === 'overdue' ? ' is-overdue' : ''));
+      row.appendChild(el('span', 'hp-title', task.title));
+      if (showWhen) {
+        row.appendChild(el('span', 'hp-when', formatDue(task.due, today)));
+      }
+      group.appendChild(row);
+    });
+    if (items.length > MAX_ROWS) {
+      group.appendChild(el('span', 'hp-more', 'и ещё ' + (items.length - MAX_ROWS)));
+    }
+    return group;
+  }
+
+  function buildPlannerCard(tasks, today) {
+    var card = makeCard('planner', 'Планер');
+
+    // Выполненные задачи среди активных не показываем
+    var active = tasks.filter(function (task) {
+      return !task.done;
+    });
+
+    if (tasks.length === 0) {
+      card.body.appendChild(emptyBlock('Задач пока нет', 'Добавьте первую в разделе «Планер».'));
+      return card.root;
+    }
+    if (active.length === 0) {
+      card.body.appendChild(emptyBlock('Все задачи выполнены', 'Активных задач сейчас нет.'));
+      return card.root;
+    }
+
+    var horizon = addDays(today, UPCOMING_DAYS);
+    var overdue = active.filter(function (t) { return t.due && t.due < today; }).sort(byDueThenCreated);
+    var todays = active.filter(function (t) { return t.due === today; }).sort(byDueThenCreated);
+    var upcoming = active.filter(function (t) { return t.due && t.due > today && t.due <= horizon; }).sort(byDueThenCreated);
+
+    if (overdue.length) {
+      card.body.appendChild(buildGroup('Просрочено', 'overdue', overdue, today, true));
+    }
+    if (todays.length) {
+      card.body.appendChild(buildGroup('Сегодня', 'today', todays, today, false));
+    }
+    if (upcoming.length) {
+      card.body.appendChild(buildGroup('Ближайшие', 'upcoming', upcoming, today, true));
+    }
+    if (!overdue.length && !todays.length && !upcoming.length) {
+      card.body.appendChild(emptyBlock('Срочных задач нет', 'Нет задач на сегодня и ближайшие ' + UPCOMING_DAYS + ' дней.'));
+    }
+
+    card.body.appendChild(el('span', 'home-caption', 'Активных задач: ' + active.length));
+    return card.root;
+  }
+
+  /* ---------- Карточка «Финансы» ---------- */
+
+  function buildFinanceCard(ops, today) {
+    var card = makeCard('finance', 'Финансы');
+    var prefix = today.slice(0, 7);
+    var now = new Date();
+    var income = 0;
+    var expense = 0;
+    var count = 0;
+
+    ops.forEach(function (op) {
+      if (op.date.slice(0, 7) !== prefix) {
+        return;
+      }
+      count += 1;
+      if (op.type === 'income') {
+        income += op.amount;
+      } else {
+        expense += op.amount;
+      }
+    });
+    var balance = income - expense;
+
+    card.body.appendChild(el('span', 'home-month', MONTHS[now.getMonth()] + ' ' + now.getFullYear() + ' · баланс'));
+    var balanceText = (balance < 0 ? '−' : '') + formatMoney(balance);
+    card.body.appendChild(el('span', 'home-big home-balance' + (balance < 0 ? ' is-negative' : '') + (balanceText.length > 13 ? ' is-long' : ''), balanceText));
+
+    var pair = el('span', 'fin-pair');
+    [['Доходы', income, 'income'], ['Расходы', expense, 'expense']].forEach(function (item) {
+      var stat = el('span', 'fin-stat');
+      stat.appendChild(el('span', 'fin-stat-label', item[0]));
+      var text = formatMoney(item[1]);
+      stat.appendChild(el('span', 'fin-stat-value is-' + item[2] + (text.length > 11 ? ' is-long' : ''), text));
+      pair.appendChild(stat);
+    });
+    card.body.appendChild(pair);
+
+    if (count === 0) {
+      card.body.appendChild(el('span', 'home-caption', 'В этом месяце операций пока нет'));
+    } else {
+      card.body.appendChild(el('span', 'home-caption', 'Операций в этом месяце: ' + count));
+    }
+    return card.root;
+  }
+
+  /* ---------- Сборка экрана ---------- */
+
+  function render() {
+    var now = new Date();
+    var today = dateKey(now);
+    var name = readName();
+
+    dateEl.textContent = WEEKDAYS[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()];
+    titleEl.textContent = greeting(now.getHours()) + (name ? ', ' + name : '');
+
+    cardsEl.textContent = '';
+    cardsEl.appendChild(buildHabitsCard(readHabits(), today));
+    cardsEl.appendChild(buildPlannerCard(readTasks(), today));
+    cardsEl.appendChild(buildFinanceCard(readOps(), today));
+  }
+
+  /* ---------- Обновление ---------- */
+
+  // Данные меняются в других разделах, поэтому пересобираем Главную при каждом возврате на неё
+  var homeTab = document.querySelector('.tab[data-tab="home"]');
+  if (homeTab) {
+    homeTab.addEventListener('click', render);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      render();
+    }
+  });
+  window.addEventListener('pageshow', render);
+
+  render();
+})();
