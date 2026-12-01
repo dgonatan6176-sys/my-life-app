@@ -1,0 +1,16 @@
+{
+  "name": "MODO",
+  "short_name": "MODO",
+  "description": "Привычки, планер и финансы. Все данные хранятся только на вашем устройстве.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ecece9",
+  "theme_color": "#ecece9",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
