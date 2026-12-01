@@ -161,6 +161,7 @@
         id: item.id,
         title: item.title,
         notes: opt(ctx, at, item.notes, function (v) { return isText(v, 5000); }, '', 'неверные заметки'),
+        category: ['Работа', 'Дом', 'Растения', 'Принтер', 'Приложение', 'Прочее'].indexOf(item.category) !== -1 ? item.category : 'Прочее',
         due: opt(ctx, at, item.due, function (v) { return v === '' || isDateKey(v); }, '', 'неверный срок'),
         done: opt(ctx, at, item.done, function (v) { return typeof v === 'boolean'; }, false, 'неверная отметка выполнения'),
         doneAt: opt(ctx, at, item.doneAt, isNum, 0, 'неверная дата выполнения'),
