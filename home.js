@@ -378,6 +378,76 @@
     return card.root;
   }
 
+  /* ---------- Виджет «Растения» ----------
+     Список и картинки берутся через интерфейс модуля «Растения» (только чтение).
+     Статус «Полита» значит лишь одно: сегодня есть запись о поливе. */
+
+  function goToTab(target) {
+    var tab = document.querySelector('.tab[data-tab="' + target + '"]');
+    if (tab) {
+      tab.click();
+    }
+  }
+
+  function buildPlantsCard(today) {
+    var api = window.ModoPlants;
+    if (!api) {
+      return null;
+    }
+    var plants = api.read();
+    var card = el('div', 'glass-card home-plants');
+    card.setAttribute('data-widget', 'plants');
+
+    var head = el('button', 'hpl-head');
+    head.type = 'button';
+    head.setAttribute('data-go', 'plants');
+    head.setAttribute('aria-label', 'Открыть раздел «Растения»');
+    head.appendChild(el('span', 'card-title', 'Растения'));
+    var chevron = el('span', 'home-chevron');
+    chevron.innerHTML = ICON_CHEVRON;
+    head.appendChild(chevron);
+    head.addEventListener('click', function () {
+      goToTab('plants');
+    });
+    card.appendChild(head);
+
+    if (plants.length === 0) {
+      var box = el('div', 'hpl-empty');
+      box.appendChild(emptyBlock('Растений пока нет', 'Добавьте первое растение, чтобы отмечать полив.'));
+      var add = el('button', 'btn btn-secondary', 'Добавить растение');
+      add.type = 'button';
+      add.setAttribute('data-act', 'add-plant');
+      add.addEventListener('click', function () {
+        api.openAdd();
+      });
+      box.appendChild(add);
+      card.appendChild(box);
+      return card;
+    }
+
+    var strip = el('div', 'hpl-strip');
+    strip.setAttribute('role', 'list');
+    plants.forEach(function (plant) {
+      var watered = api.isWateredOn(plant, today);
+      var item = el('button', 'hpl-item');
+      item.type = 'button';
+      item.setAttribute('role', 'listitem');
+      item.setAttribute('data-plant-id', plant.id);
+      item.setAttribute('aria-label', plant.name + ': ' + (watered ? 'полита' : 'не полита') + ' сегодня. Открыть карточку');
+      var thumb = el('span', 'hpl-thumb');
+      api.renderImage(thumb, plant);
+      item.appendChild(thumb);
+      item.appendChild(el('span', 'hpl-name', plant.name));
+      item.appendChild(el('span', 'hpl-status' + (watered ? ' is-ok' : ''), watered ? 'Полита' : 'Не полита'));
+      item.addEventListener('click', function () {
+        api.openCard(plant.id);
+      });
+      strip.appendChild(item);
+    });
+    card.appendChild(strip);
+    return card;
+  }
+
   /* ---------- Сборка экрана ---------- */
 
   function render() {
@@ -392,6 +462,10 @@
     cardsEl.appendChild(buildHabitsCard(readHabits(), today));
     cardsEl.appendChild(buildPlannerCard(readTasks(), today));
     cardsEl.appendChild(buildFinanceCard(readOps(), today));
+    var plantsCard = buildPlantsCard(today);
+    if (plantsCard) {
+      cardsEl.appendChild(plantsCard);
+    }
   }
 
   /* ---------- Обновление ---------- */
