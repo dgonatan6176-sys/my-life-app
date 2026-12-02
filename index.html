@@ -17,6 +17,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
+  <link rel="stylesheet" href="plants.css?v=1">
 </head>
 <body>
   <div class="app">
@@ -40,14 +41,16 @@
       </section>
 
       <section class="screen" id="screen-plants" data-screen="plants" hidden>
-        <header class="screen-header">
-          <h1>Растения</h1>
-          <p class="subtitle">Уход и полив</p>
+        <header class="screen-header screen-header-row">
+          <div>
+            <h1>Растения</h1>
+            <p class="subtitle">Полив и подкормки</p>
+          </div>
+          <button class="icon-btn add-btn" id="plant-add" type="button" aria-label="Добавить растение">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         </header>
-        <div class="glass-card plants-card">
-          <p class="plants-title">Раздел скоро появится</p>
-          <p class="plants-text">Здесь будут ваши растения и напоминания об уходе. Пока этот раздел пуст, а остальные модули работают как обычно.</p>
-        </div>
+        <div class="plant-list" id="plants-list"></div>
       </section>
 
       <section class="screen" id="screen-habits" data-screen="habits" hidden>
@@ -164,8 +167,10 @@
   <script src="habits.js?v=2"></script>
   <script src="planner.js?v=4"></script>
   <script src="finance.js?v=4"></script>
-  <script src="settings.js?v=7"></script>
-  <script src="home.js?v=6"></script>
+  <script src="plant-art.js?v=1"></script>
+  <script src="plants.js?v=1"></script>
+  <script src="settings.js?v=8"></script>
+  <script src="home.js?v=7"></script>
   <script src="menu.js?v=2"></script>
 </body>
 </html>
