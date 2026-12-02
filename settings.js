@@ -4,7 +4,8 @@
   var APP_ID = 'my-life-app';
   var APP_NAME = 'MODO';
   var APP_VERSION = '1.3.0';
-  var FORMAT_VERSION = 1;
+  var FORMAT_VERSION = 2; // формат, в котором приложение создаёт копию; читаются форматы 1 и 2
+  var SCHEMA_VERSION = 1; // версия схемы записей каждого раздела
 
   var KEY_HABITS = 'mylife.habits.v1';
   var KEY_PLANNER = 'mylife.planner.v1';
@@ -503,13 +504,75 @@
     }
   }
 
+  /* ---------- Контрольная сумма CRC-32 ----------
+     Нужна, чтобы заметить случайное повреждение файла (обрезан, символ заменён). Это не защита
+     от намеренной подмены. Считается по тексту JSON-разделов «sections» и «attachments»,
+     один раз собранному заново после разбора, поэтому пробелы и переносы строк в файле не важны. */
+
+  var crcTable = null;
+
+  function utf8Bytes(text) {
+    if (typeof TextEncoder === 'function') {
+      return new TextEncoder().encode(text);
+    }
+    var raw = unescape(encodeURIComponent(text));
+    var out = [];
+    for (var i = 0; i < raw.length; i += 1) {
+      out.push(raw.charCodeAt(i));
+    }
+    return out;
+  }
+
+  function crc32(text) {
+    if (!crcTable) {
+      crcTable = [];
+      for (var n = 0; n < 256; n += 1) {
+        var c = n;
+        for (var k = 0; k < 8; k += 1) {
+          c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        crcTable[n] = c >>> 0;
+      }
+    }
+    var bytes = utf8Bytes(text);
+    var crc = 0xffffffff;
+    for (var i = 0; i < bytes.length; i += 1) {
+      crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function crcHex(value) {
+    var hex = value.toString(16);
+    while (hex.length < 8) {
+      hex = '0' + hex;
+    }
+    return hex;
+  }
+
+  function integrityText(sections, attachments) {
+    return JSON.stringify(JSON.parse(JSON.stringify({ sections: sections, attachments: attachments })));
+  }
+
+  function countOf(value) {
+    return Array.isArray(value) ? value.length : 1;
+  }
+
   function buildBackup() {
+    var data = readCurrentData();
+    var sections = {};
+    REGISTRY.forEach(function (section) {
+      sections[section.key] = { schema: SCHEMA_VERSION, count: countOf(data[section.key]), data: data[section.key] };
+    });
+    var attachments = [];
     return {
       app: APP_ID,
       formatVersion: FORMAT_VERSION,
       appVersion: APP_VERSION,
       exportedAt: new Date().toISOString(),
-      data: readCurrentData()
+      sections: sections,
+      attachments: attachments,
+      integrity: { algorithm: 'crc32', value: crcHex(crc32(integrityText(sections, attachments))) }
     };
   }
 
@@ -574,8 +637,62 @@
 
   /* ---------- Резервная копия: импорт ---------- */
 
+  function sectionLabel(key) {
+    for (var i = 0; i < REGISTRY.length; i += 1) {
+      if (REGISTRY[i].key === key) {
+        return REGISTRY[i].label;
+      }
+    }
+    return short(key);
+  }
+
+  // Формат 2: проверяет вложения, контрольную сумму, схемы и количество записей.
+  // Возвращает данные в виде { ключ: значение } или null (ошибки добавлены в result.errors).
+  function readSectionsV2(json, result) {
+    if (!isObj(json.sections)) {
+      result.errors.push('В файле нет раздела с данными.');
+      return null;
+    }
+    if (!Array.isArray(json.attachments)) {
+      result.errors.push('В файле неверный список вложений.');
+      return null;
+    }
+    if (json.attachments.length > 0) {
+      result.errors.push('В файле есть вложения, которые эта версия приложения не поддерживает. Обновите приложение и повторите попытку.');
+      return null;
+    }
+    var integrity = json.integrity;
+    if (!isObj(integrity) || integrity.algorithm !== 'crc32' || typeof integrity.value !== 'string' || !/^[0-9a-f]{8}$/.test(integrity.value)) {
+      result.errors.push('В файле нет корректной контрольной суммы.');
+      return null;
+    }
+    if (crcHex(crc32(integrityText(json.sections, json.attachments))) !== integrity.value) {
+      result.errors.push('Контрольная сумма не совпадает: файл повреждён или изменён.');
+      return null;
+    }
+    var data = {};
+    Object.keys(json.sections).forEach(function (key) {
+      var entry = json.sections[key];
+      var label = sectionLabel(key);
+      if (!isObj(entry) || !Object.prototype.hasOwnProperty.call(entry, 'data')) {
+        result.errors.push('Раздел «' + label + '»: неверный формат.');
+        return;
+      }
+      if (entry.schema !== SCHEMA_VERSION) {
+        result.errors.push('Раздел «' + label + '»: неподдерживаемая версия схемы. Возможно, файл создан более новой версией приложения.');
+        return;
+      }
+      if (typeof entry.count !== 'number' || entry.count !== countOf(entry.data)) {
+        result.errors.push('Раздел «' + label + '»: число записей в файле не совпадает с указанным (' + short(String(entry.count)) + ', найдено ' + countOf(entry.data) + ').');
+        return;
+      }
+      data[key] = entry.data;
+    });
+    return result.errors.length > 0 ? null : data;
+  }
+
   function parseBackup(text) {
-    var result = { ok: false, errors: [], data: null, exportedAt: '', missing: [] };
+    var result = { ok: false, errors: [], data: null, exportedAt: '', missing: [], format: 0, checked: false };
 
     if (text.charCodeAt(0) === 0xfeff) {
       text = text.slice(1);
@@ -591,7 +708,7 @@
       result.errors.push('Это не резервная копия приложения «' + APP_NAME + '».');
       return result;
     }
-    if (json.formatVersion !== FORMAT_VERSION) {
+    if (json.formatVersion !== 1 && json.formatVersion !== FORMAT_VERSION) {
       if (isNum(json.formatVersion) && json.formatVersion > FORMAT_VERSION) {
         result.errors.push('Файл создан более новой версией приложения. Обновите приложение и повторите попытку.');
       } else {
@@ -599,17 +716,28 @@
       }
       return result;
     }
-    if (!isObj(json.data)) {
-      result.errors.push('В файле нет раздела с данными.');
-      return result;
+    var rawData;
+    if (json.formatVersion === 1) {
+      if (!isObj(json.data)) {
+        result.errors.push('В файле нет раздела с данными.');
+        return result;
+      }
+      rawData = json.data;
+    } else {
+      rawData = readSectionsV2(json, result);
+      if (!rawData) {
+        return result;
+      }
+      result.checked = true;
     }
+    result.format = json.formatVersion;
 
     var ctx = { errors: [] };
     var clean = {};
     var known = {};
     REGISTRY.forEach(function (section) {
       known[section.key] = true;
-      if (!Object.prototype.hasOwnProperty.call(json.data, section.key)) {
+      if (!Object.prototype.hasOwnProperty.call(rawData, section.key)) {
         if (section.optional) {
           result.missing.push(section.label);
           return;
@@ -617,9 +745,9 @@
         ctx.errors.push('В файле нет раздела «' + section.label + '».');
         return;
       }
-      clean[section.key] = section.check(json.data[section.key], ctx);
+      clean[section.key] = section.check(rawData[section.key], ctx);
     });
-    Object.keys(json.data).forEach(function (key) {
+    Object.keys(rawData).forEach(function (key) {
       if (!known[key]) {
         ctx.errors.push('Неизвестный раздел данных «' + short(key) + '». Возможно, файл создан более новой версией приложения.');
       }
@@ -741,6 +869,63 @@
     openSheet();
   }
 
+  // Стабильная запись значения (ключи по алфавиту) для сравнения данных
+  function stable(value) {
+    if (Array.isArray(value)) {
+      return '[' + value.map(stable).join(',') + ']';
+    }
+    if (isObj(value)) {
+      return '{' + Object.keys(value).sort().map(function (k) {
+        return JSON.stringify(k) + ':' + stable(value[k]);
+      }).join(',') + '}';
+    }
+    return JSON.stringify(value);
+  }
+
+  // Только показывает результат проверки файла. Ничего не записывает.
+  function showVerifyResult(parsed) {
+    var current = readCurrentData();
+    var now = summarize(current);
+    var incoming = summarize(parsed.data);
+    var same = true;
+    Object.keys(parsed.data).forEach(function (key) {
+      if (stable(parsed.data[key]) !== stable(current[key])) {
+        same = false;
+      }
+    });
+
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Копия в порядке', parsed.exportedAt ? 'Копия от ' + parsed.exportedAt : 'Файл проверен'));
+
+    var rows = el('div', 'info-rows');
+    rows.appendChild(infoRow('Формат', 'версия ' + parsed.format));
+    rows.appendChild(infoRow('Целостность', parsed.checked ? 'контрольная сумма совпала' : 'в старом формате суммы нет, проверена структура'));
+    rows.appendChild(infoRow('С текущими данными', same ? 'совпадает' : 'отличается'));
+    panelEl.appendChild(rows);
+
+    var table = el('div', 'cmp');
+    table.appendChild(cmpRow('', 'Сейчас', 'В файле', true));
+    table.appendChild(cmpRow('Привычки', now.habits, incoming.habits));
+    table.appendChild(cmpRow('Отметки', now.marks, incoming.marks));
+    table.appendChild(cmpRow('Задачи', now.tasks, incoming.tasks));
+    table.appendChild(cmpRow('Операции', now.ops, incoming.ops));
+    table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
+    table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
+    panelEl.appendChild(table);
+
+    if (parsed.missing.length > 0) {
+      panelEl.appendChild(el('p', 'sheet-sub', 'В файле нет раздела «Растения» (копия сделана в старой версии), он не сравнивался.'));
+    }
+    panelEl.appendChild(el('p', 'sheet-sub', 'Данные в приложении не изменены.'));
+
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Закрыть', 'btn btn-secondary', closeSheet));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  var verifyOnly = false; // true, если файл выбран кнопкой «Проверить копию»
+
   function handleFile(file) {
     if (!file) {
       return;
@@ -755,7 +940,9 @@
     };
     reader.onload = function () {
       var parsed = parseBackup(String(reader.result));
-      if (parsed.ok) {
+      if (parsed.ok && verifyOnly) {
+        showVerifyResult(parsed);
+      } else if (parsed.ok) {
         showImportConfirm(parsed);
       } else {
         showImportError(parsed.errors);
@@ -780,6 +967,11 @@
     var actions = el('div', 'set-actions');
     actions.appendChild(makeButton('Экспортировать данные', 'btn btn-primary', exportBackup));
     actions.appendChild(makeButton('Импортировать из файла', 'btn btn-secondary', function () {
+      verifyOnly = false;
+      fileInput.click();
+    }));
+    actions.appendChild(makeButton('Проверить копию', 'btn btn-secondary', function () {
+      verifyOnly = true;
       fileInput.click();
     }));
     backupEl.appendChild(actions);
