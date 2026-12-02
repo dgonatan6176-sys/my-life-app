@@ -3,13 +3,14 @@
 
   var APP_ID = 'my-life-app';
   var APP_NAME = 'MODO';
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.3.0';
   var FORMAT_VERSION = 1;
 
   var KEY_HABITS = 'mylife.habits.v1';
   var KEY_PLANNER = 'mylife.planner.v1';
   var KEY_FINANCE = 'mylife.finance.v1';
   var KEY_PROFILE = 'mylife.profile.v1';
+  var KEY_PLANTS = 'mylife.plants.v1';
 
   var NAME_MAX = 40;
   var MAX_FILE = 5 * 1024 * 1024; // больше, чем помещается в память браузера для данных сайта
@@ -194,6 +195,60 @@
     });
   }
 
+  var PHOTO_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+  var PHOTO_MAX = 210000;
+  var DEFAULT_PLANT_IMAGE = { kind: 'lib', id: 'g-leaf', auto: true };
+
+  function checkPlantImage(value, at, ctx) {
+    if (value === undefined) {
+      return { kind: 'lib', id: DEFAULT_PLANT_IMAGE.id, auto: true };
+    }
+    if (isObj(value) && value.kind === 'photo' && typeof value.data === 'string' && value.data.length <= PHOTO_MAX && PHOTO_RE.test(value.data)) {
+      return { kind: 'photo', data: value.data };
+    }
+    if (isObj(value) && value.kind === 'lib' && typeof value.id === 'string' && /^[a-z0-9:_-]{1,40}$/.test(value.id)) {
+      return { kind: 'lib', id: value.id, auto: value.auto === true };
+    }
+    ctx.errors.push(at + 'неверное изображение');
+    return { kind: 'lib', id: DEFAULT_PLANT_IMAGE.id, auto: true };
+  }
+
+  function checkCare(value, label, ctx, withFertilizer) {
+    if (value === undefined) {
+      return [];
+    }
+    return checkList(value, label, ctx, function (item, at) {
+      var rec = {
+        id: item.id,
+        date: req(ctx, at, item.date, isDateKey, '', 'неверная дата'),
+        note: opt(ctx, at, item.note, function (v) { return isText(v, 500); }, '', 'неверная заметка'),
+        createdAt: opt(ctx, at, item.createdAt, isNum, 0, 'неверная дата создания')
+      };
+      if (withFertilizer) {
+        rec.fertilizer = opt(ctx, at, item.fertilizer, function (v) { return isText(v, 60); }, '', 'неверное название удобрения');
+      }
+      return rec.date ? rec : null;
+    });
+  }
+
+  function checkPlants(value, ctx) {
+    return checkList(value, 'Растения', ctx, function (item, at) {
+      if (!isText(item.name, 60) || !item.name.trim()) {
+        ctx.errors.push(at + 'нет названия');
+        return null;
+      }
+      return {
+        id: item.id,
+        name: item.name.trim(),
+        notes: opt(ctx, at, item.notes, function (v) { return isText(v, 2000); }, '', 'неверные заметки'),
+        image: checkPlantImage(item.image, at, ctx),
+        createdAt: opt(ctx, at, item.createdAt, isNum, 0, 'неверная дата создания'),
+        waterings: checkCare(item.waterings, at + 'поливы', ctx, false),
+        feedings: checkCare(item.feedings, at + 'подкормки', ctx, true)
+      };
+    });
+  }
+
   function checkProfile(value, ctx) {
     if (value === undefined || value === null) {
       return { name: '' };
@@ -210,7 +265,9 @@
     { key: KEY_HABITS, label: 'Привычки', check: checkHabits, empty: function () { return []; } },
     { key: KEY_PLANNER, label: 'Планер', check: checkPlanner, empty: function () { return []; } },
     { key: KEY_FINANCE, label: 'Финансы', check: checkFinance, empty: function () { return []; } },
-    { key: KEY_PROFILE, label: 'Профиль', check: checkProfile, empty: function () { return { name: '' }; } }
+    { key: KEY_PROFILE, label: 'Профиль', check: checkProfile, empty: function () { return { name: '' }; } },
+    // Необязательный раздел: в копиях, сделанных до модуля «Растения», его нет
+    { key: KEY_PLANTS, label: 'Растения', check: checkPlants, empty: function () { return []; }, optional: true }
   ];
 
   /* ---------- Чтение и запись хранилища ---------- */
@@ -263,7 +320,10 @@
       marks: marks,
       tasks: (data[KEY_PLANNER] || []).length,
       ops: (data[KEY_FINANCE] || []).length,
-      name: data[KEY_PROFILE] ? data[KEY_PROFILE].name : ''
+      name: data[KEY_PROFILE] ? data[KEY_PROFILE].name : '',
+      plants: (data[KEY_PLANTS] || []).length,
+      waterings: (data[KEY_PLANTS] || []).reduce(function (sum, p) { return sum + p.waterings.length; }, 0),
+      feedings: (data[KEY_PLANTS] || []).reduce(function (sum, p) { return sum + p.feedings.length; }, 0)
     };
   }
 
@@ -303,7 +363,8 @@
     return s.habits + ' ' + plural(s.habits, 'привычка', 'привычки', 'привычек') +
       ' (отметок: ' + s.marks + '), ' +
       s.tasks + ' ' + plural(s.tasks, 'задача', 'задачи', 'задач') + ', ' +
-      s.ops + ' ' + plural(s.ops, 'операция', 'операции', 'операций');
+      s.ops + ' ' + plural(s.ops, 'операция', 'операции', 'операций') +
+      (s.plants > 0 ? ', ' + s.plants + ' ' + plural(s.plants, 'растение', 'растения', 'растений') : '');
   }
 
   function formatStamp(iso) {
@@ -514,7 +575,7 @@
   /* ---------- Резервная копия: импорт ---------- */
 
   function parseBackup(text) {
-    var result = { ok: false, errors: [], data: null, exportedAt: '' };
+    var result = { ok: false, errors: [], data: null, exportedAt: '', missing: [] };
 
     if (text.charCodeAt(0) === 0xfeff) {
       text = text.slice(1);
@@ -549,6 +610,10 @@
     REGISTRY.forEach(function (section) {
       known[section.key] = true;
       if (!Object.prototype.hasOwnProperty.call(json.data, section.key)) {
+        if (section.optional) {
+          result.missing.push(section.label);
+          return;
+        }
         ctx.errors.push('В файле нет раздела «' + section.label + '».');
         return;
       }
@@ -578,7 +643,10 @@
         previous[section.key] = localStorage.getItem(section.key);
       });
       REGISTRY.forEach(function (section) {
-        localStorage.setItem(section.key, JSON.stringify(clean[section.key]));
+        // Раздел, которого нет в файле (старая копия), не трогаем: текущие данные остаются
+        if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
+          localStorage.setItem(section.key, JSON.stringify(clean[section.key]));
+        }
       });
       return true;
     } catch (e) {
@@ -640,8 +708,15 @@
     table.appendChild(cmpRow('Отметки', now.marks, incoming.marks));
     table.appendChild(cmpRow('Задачи', now.tasks, incoming.tasks));
     table.appendChild(cmpRow('Операции', now.ops, incoming.ops));
+    if (now.plants > 0 || incoming.plants > 0) {
+      table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
+    }
     table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
     panelEl.appendChild(table);
+
+    if (parsed.missing.length > 0) {
+      panelEl.appendChild(el('p', 'sheet-sub', 'В файле нет раздела «Растения» (копия сделана в старой версии). Ваши текущие растения останутся без изменений.'));
+    }
 
     panelEl.appendChild(el('p', 'warn-text',
       'Все текущие данные на этом iPhone будут заменены данными из файла. Отменить это нельзя. ' +
