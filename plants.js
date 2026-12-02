@@ -1,0 +1,1115 @@
+(function () {
+  'use strict';
+
+  var KEY = 'mylife.plants.v1';
+  var NAME_MAX = 60;
+  var NOTES_MAX = 2000;
+  var NOTE_MAX = 500;
+  var FERT_MAX = 60;
+  var PHOTO_SIDE = 288;
+  var PHOTO_MAX = 150000;
+  var PHOTO_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+  var HISTORY_LIMIT = 10;
+
+  var MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  var WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+  var ICON_CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+  var ICON_PREV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>';
+  var ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>';
+
+  var listEl = document.getElementById('plants-list');
+  var addBtn = document.getElementById('plant-add');
+  var sheetEl = document.getElementById('sheet');
+  var panelEl = document.getElementById('sheet-panel');
+  var Art = window.ModoPlantArt;
+
+  if (!listEl || !addBtn || !sheetEl || !panelEl || !Art) {
+    return;
+  }
+
+  /* ---------- Мелкие помощники ---------- */
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
+    return node;
+  }
+
+  function makeButton(label, className, onClick) {
+    var btn = el('button', className, label);
+    btn.type = 'button';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function pad(n) {
+    return n < 10 ? '0' + n : '' + n;
+  }
+
+  function dateKey(date) {
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function todayKey() {
+    return dateKey(new Date());
+  }
+
+  function isValidKey(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return false;
+    }
+    var p = value.split('-');
+    return dateKey(new Date(+p[0], +p[1] - 1, +p[2])) === value;
+  }
+
+  function parts(key) {
+    var p = key.split('-');
+    return { y: +p[0], m: +p[1] - 1, d: +p[2] };
+  }
+
+  function shortDate(key) {
+    var p = parts(key);
+    return p.d + ' ' + MONTHS_SHORT[p.m] + (p.y !== new Date().getFullYear() ? ' ' + p.y : '');
+  }
+
+  function longDate(key) {
+    var p = parts(key);
+    return p.d + ' ' + MONTHS_GEN[p.m] + ' ' + p.y;
+  }
+
+  function uid() {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function plural(n, one, few, many) {
+    var m10 = n % 10;
+    var m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) {
+      return one;
+    }
+    if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) {
+      return few;
+    }
+    return many;
+  }
+
+  /* ---------- Хранение ---------- */
+
+  function text(value, max) {
+    return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  }
+
+  function normImage(image, name) {
+    if (image && image.kind === 'photo' && typeof image.data === 'string' && PHOTO_RE.test(image.data) && image.data.length <= PHOTO_MAX * 1.4) {
+      return { kind: 'photo', data: image.data };
+    }
+    if (image && image.kind === 'lib' && typeof image.id === 'string' && /^[a-z0-9:_-]{1,40}$/.test(image.id)) {
+      return { kind: 'lib', id: image.id, auto: image.auto === true };
+    }
+    var ref = Art.match(name);
+    return { kind: 'lib', id: ref.id, auto: true };
+  }
+
+  function normCare(list, withFert) {
+    var out = [];
+    if (!Array.isArray(list)) {
+      return out;
+    }
+    list.forEach(function (item) {
+      if (!item || typeof item !== 'object' || !isValidKey(item.date)) {
+        return;
+      }
+      var rec = {
+        id: typeof item.id === 'string' && item.id ? item.id : uid(),
+        date: item.date,
+        note: text(item.note, NOTE_MAX),
+        createdAt: typeof item.createdAt === 'number' && isFinite(item.createdAt) ? item.createdAt : 0
+      };
+      if (withFert) {
+        rec.fertilizer = text(item.fertilizer, FERT_MAX);
+      }
+      out.push(rec);
+    });
+    return out;
+  }
+
+  function load() {
+    var raw = null;
+    try {
+      raw = localStorage.getItem(KEY);
+    } catch (e) {
+      raw = null;
+    }
+    var data;
+    try {
+      data = raw === null ? [] : JSON.parse(raw);
+    } catch (e) {
+      data = [];
+    }
+    var out = [];
+    if (!Array.isArray(data)) {
+      return out;
+    }
+    data.forEach(function (item) {
+      var name = item && typeof item === 'object' ? text(item.name, NAME_MAX) : '';
+      if (!name || typeof item.id !== 'string' || !item.id) {
+        return;
+      }
+      out.push({
+        id: item.id,
+        name: name,
+        notes: text(item.notes, NOTES_MAX),
+        image: normImage(item.image, name),
+        createdAt: typeof item.createdAt === 'number' && isFinite(item.createdAt) ? item.createdAt : 0,
+        waterings: normCare(item.waterings, false),
+        feedings: normCare(item.feedings, true)
+      });
+    });
+    return out;
+  }
+
+  var plants = load();
+
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(plants));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getPlant(id) {
+    for (var i = 0; i < plants.length; i++) {
+      if (plants[i].id === id) {
+        return plants[i];
+      }
+    }
+    return null;
+  }
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  var STORAGE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места. Уберите часть своих фото и повторите.';
+
+  /* ---------- Полив и подкормка: вычисления ---------- */
+
+  function hasOn(list, key) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].date === key) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function lastDate(list) {
+    var best = '';
+    list.forEach(function (rec) {
+      if (rec.date > best) {
+        best = rec.date;
+      }
+    });
+    return best;
+  }
+
+  function wateredOn(plant, key) {
+    return hasOn(plant.waterings, key);
+  }
+
+  function statusText(plant, today) {
+    if (wateredOn(plant, today)) {
+      return 'Полита сегодня';
+    }
+    var last = lastDate(plant.waterings);
+    return last ? 'Последний полив: ' + shortDate(last) : 'Поливов пока нет';
+  }
+
+  function sortedDesc(list) {
+    return list.slice().sort(function (a, b) {
+      if (a.date !== b.date) {
+        return a.date < b.date ? 1 : -1;
+      }
+      return b.createdAt - a.createdAt;
+    });
+  }
+
+  /* ---------- Картинки ---------- */
+
+  function renderImage(container, plant) {
+    container.textContent = '';
+    if (plant.image && plant.image.kind === 'photo') {
+      var img = el('img', 'plant-photo');
+      img.alt = '';
+      img.decoding = 'async';
+      img.src = plant.image.data;
+      container.appendChild(img);
+    } else {
+      container.innerHTML = Art.svg(plant.image, plant.name);
+    }
+  }
+
+  // Уменьшает фото до квадрата PHOTO_SIDE × PHOTO_SIDE (JPEG), всё остаётся на устройстве
+  function processPhoto(file, done) {
+    if (!file || (file.type && file.type.indexOf('image/') !== 0)) {
+      done(new Error('type'));
+      return;
+    }
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth;
+        var h = img.naturalHeight;
+        var side = Math.min(w, h);
+        if (!side) {
+          throw new Error('size');
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = PHOTO_SIDE;
+        canvas.height = PHOTO_SIDE;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, PHOTO_SIDE, PHOTO_SIDE);
+        ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, PHOTO_SIDE, PHOTO_SIDE);
+        var q = 0.72;
+        var data = canvas.toDataURL('image/jpeg', q);
+        while (data.length > PHOTO_MAX && q > 0.3) {
+          q -= 0.1;
+          data = canvas.toDataURL('image/jpeg', q);
+        }
+        if (!PHOTO_RE.test(data) || data.length > PHOTO_MAX) {
+          throw new Error('big');
+        }
+        URL.revokeObjectURL(url);
+        done(null, data);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        done(e);
+      }
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      done(new Error('decode'));
+    };
+    img.src = url;
+  }
+
+  /* ---------- Уведомление ---------- */
+
+  var toastEl = null;
+  var toastTimer = null;
+
+  function toast(message) {
+    if (!toastEl) {
+      toastEl = el('div', 'toast');
+      toastEl.setAttribute('role', 'status');
+      toastEl.setAttribute('aria-live', 'polite');
+      toastEl.hidden = true;
+      document.body.appendChild(toastEl);
+    }
+    clearTimeout(toastTimer);
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    requestAnimationFrame(function () {
+      toastEl.classList.add('is-on');
+    });
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('is-on');
+      setTimeout(function () {
+        toastEl.hidden = true;
+      }, 250);
+    }, 2400);
+  }
+
+  /* ---------- Окно (общее для всех модулей) ---------- */
+
+  function openSheet() {
+    sheetEl.hidden = false;
+  }
+
+  function closeSheet() {
+    sheetEl.hidden = true;
+    panelEl.textContent = '';
+  }
+
+  function buildHeader(title, subtitle) {
+    var head = el('div', 'sheet-head');
+    var texts = el('div', 'sheet-head-text');
+    texts.appendChild(el('h2', 'sheet-title', title));
+    if (subtitle) {
+      texts.appendChild(el('p', 'sheet-sub', subtitle));
+    }
+    head.appendChild(texts);
+    var close = el('button', 'icon-btn sheet-close');
+    close.type = 'button';
+    close.innerHTML = ICON_CLOSE;
+    close.setAttribute('aria-label', 'Закрыть');
+    close.addEventListener('click', closeSheet);
+    head.appendChild(close);
+    return head;
+  }
+
+  /* ---------- Календарь ухода ---------- */
+
+  // opts: plant, show: ['water'] | ['feed'] | ['water','feed'], selectable, state: { selected }, onChange
+  function buildCalendar(opts) {
+    var now = new Date();
+    var today = dateKey(now);
+    var start = opts.state && opts.state.selected ? parts(opts.state.selected) : { y: now.getFullYear(), m: now.getMonth() };
+    var view = { y: start.y, m: start.m };
+    var wrap = el('div', 'cal pc-cal');
+
+    function draw() {
+      wrap.textContent = '';
+      var water = {};
+      var feed = {};
+      opts.plant.waterings.forEach(function (rec) {
+        water[rec.date] = true;
+      });
+      opts.plant.feedings.forEach(function (rec) {
+        feed[rec.date] = true;
+      });
+
+      var nav = el('div', 'pc-nav');
+      var prev = el('button', 'icon-btn pc-nav-btn');
+      prev.type = 'button';
+      prev.innerHTML = ICON_PREV;
+      prev.setAttribute('aria-label', 'Предыдущий месяц');
+      prev.addEventListener('click', function () {
+        view.m -= 1;
+        if (view.m < 0) {
+          view.m = 11;
+          view.y -= 1;
+        }
+        draw();
+      });
+      var isCurrent = view.y === now.getFullYear() && view.m === now.getMonth();
+      var next = el('button', 'icon-btn pc-nav-btn');
+      next.type = 'button';
+      next.innerHTML = ICON_NEXT;
+      next.setAttribute('aria-label', 'Следующий месяц');
+      next.disabled = isCurrent;
+      next.addEventListener('click', function () {
+        view.m += 1;
+        if (view.m > 11) {
+          view.m = 0;
+          view.y += 1;
+        }
+        draw();
+      });
+      nav.appendChild(prev);
+      nav.appendChild(el('p', 'cal-title pc-title', MONTHS[view.m] + ' ' + view.y));
+      nav.appendChild(next);
+      wrap.appendChild(nav);
+
+      var grid = el('div', 'cal-grid');
+      WEEKDAYS.forEach(function (name) {
+        grid.appendChild(el('span', 'cal-wd', name));
+      });
+      var offset = (new Date(view.y, view.m, 1).getDay() + 6) % 7;
+      for (var i = 0; i < offset; i++) {
+        grid.appendChild(el('span', 'cal-day is-empty'));
+      }
+      var days = new Date(view.y, view.m + 1, 0).getDate();
+      var selected = opts.state ? opts.state.selected : '';
+      for (var d = 1; d <= days; d++) {
+        var key = view.y + '-' + pad(view.m + 1) + '-' + pad(d);
+        var hasW = opts.show.indexOf('water') !== -1 && water[key];
+        var hasF = opts.show.indexOf('feed') !== -1 && feed[key];
+        var cls = 'cal-day pc-day';
+        if (hasW) {
+          cls += ' has-water';
+        }
+        if (hasF) {
+          cls += ' has-feed';
+        }
+        if (key === today) {
+          cls += ' is-today';
+        }
+        var future = key > today;
+        if (future) {
+          cls += ' is-future';
+        }
+        var label = d + ' ' + MONTHS_GEN[view.m] + (hasW ? ', полив' : '') + (hasF ? ', подкормка' : '');
+        var cell;
+        if (opts.selectable) {
+          cell = el('button', cls + (key === selected ? ' is-selected' : ''), String(d));
+          cell.type = 'button';
+          cell.disabled = future;
+          cell.setAttribute('aria-pressed', key === selected ? 'true' : 'false');
+          cell.setAttribute('data-date', key);
+          (function (k) {
+            cell.addEventListener('click', function () {
+              opts.state.selected = k;
+              draw();
+              if (opts.onChange) {
+                opts.onChange(k);
+              }
+            });
+          })(key);
+        } else {
+          cell = el('span', cls, String(d));
+          cell.setAttribute('data-date', key);
+        }
+        cell.setAttribute('aria-label', label);
+        grid.appendChild(cell);
+      }
+      wrap.appendChild(grid);
+    }
+
+    draw();
+    return wrap;
+  }
+
+  function buildLegend(show) {
+    var legend = el('div', 'pc-legend');
+    if (show.indexOf('water') !== -1) {
+      var w = el('span', 'pc-legend-item');
+      w.appendChild(el('span', 'pc-mark pc-mark-water'));
+      w.appendChild(document.createTextNode('Полив'));
+      legend.appendChild(w);
+    }
+    if (show.indexOf('feed') !== -1) {
+      var f = el('span', 'pc-legend-item');
+      f.appendChild(el('span', 'pc-mark pc-mark-feed'));
+      f.appendChild(document.createTextNode('Подкормка'));
+      legend.appendChild(f);
+    }
+    return legend;
+  }
+
+  /* ---------- История ---------- */
+
+  // Строка истории; удаление записи в два нажатия, чтобы не стереть случайно
+  function buildHistory(plant, kind, onChanged, limited) {
+    var box = el('div', 'pc-hist');
+    var list = kind === 'water' ? plant.waterings : plant.feedings;
+    var records = sortedDesc(list);
+    var shown = limited ? records.slice(0, HISTORY_LIMIT) : records;
+
+    if (records.length === 0) {
+      box.appendChild(el('p', 'pc-hist-empty', kind === 'water' ? 'Поливов пока нет' : 'Подкормок пока нет'));
+      return box;
+    }
+
+    shown.forEach(function (rec) {
+      var row = el('div', 'pc-hist-row');
+      var info = el('div', 'pc-hist-text');
+      info.appendChild(el('span', 'pc-hist-date', longDate(rec.date)));
+      if (kind === 'feed' && rec.fertilizer) {
+        info.appendChild(el('span', 'pc-hist-fert', rec.fertilizer));
+      }
+      if (rec.note) {
+        info.appendChild(el('span', 'pc-hist-note', rec.note));
+      }
+      row.appendChild(info);
+
+      var del = el('button', 'icon-btn pc-hist-del');
+      del.type = 'button';
+      del.innerHTML = ICON_CLOSE;
+      del.setAttribute('aria-label', 'Удалить запись от ' + longDate(rec.date));
+      var armed = false;
+      var timer = null;
+      del.addEventListener('click', function () {
+        if (!armed) {
+          armed = true;
+          del.classList.add('is-armed');
+          del.textContent = 'Удалить?';
+          timer = setTimeout(function () {
+            armed = false;
+            del.classList.remove('is-armed');
+            del.innerHTML = ICON_CLOSE;
+          }, 3500);
+          return;
+        }
+        clearTimeout(timer);
+        var snapshot = clone(plants);
+        var index = list.indexOf(rec);
+        if (index !== -1) {
+          list.splice(index, 1);
+        }
+        if (!persist()) {
+          plants = snapshot;
+          toast(STORAGE_ERROR);
+          return;
+        }
+        render();
+        toast('Запись удалена');
+        onChanged();
+      });
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+
+    if (limited && records.length > shown.length) {
+      var more = makeButton('Показать все (' + records.length + ')', 'btn btn-secondary pc-hist-more', function () {
+        var full = buildHistory(plant, kind, onChanged, false);
+        box.replaceWith(full);
+      });
+      box.appendChild(more);
+    }
+    return box;
+  }
+
+  /* ---------- Окно полива / подкормки ---------- */
+
+  function openCare(kind, plantId, from, state) {
+    var plant = getPlant(plantId);
+    if (!plant) {
+      return;
+    }
+    var isWater = kind === 'water';
+    var show = [kind];
+    var st = state || { selected: todayKey() };
+
+    panelEl.textContent = '';
+    panelEl.appendChild(buildHeader(isWater ? 'Полив' : 'Подкормка', plant.name));
+
+    var form = el('form', 'sheet-form');
+    form.noValidate = true;
+
+    var calendar = buildCalendar({ plant: plant, show: show, selectable: true, state: st, onChange: updateSelected });
+    form.appendChild(calendar);
+    form.appendChild(buildLegend(show));
+
+    var selectedEl = el('p', 'pc-selected');
+    function updateSelected() {
+      var key = st.selected;
+      selectedEl.textContent = (key === todayKey() ? 'Сегодня, ' : '') + longDate(key);
+    }
+    updateSelected();
+    form.appendChild(selectedEl);
+
+    var fert = null;
+    if (!isWater) {
+      fert = el('input', 'field');
+      fert.type = 'text';
+      fert.maxLength = FERT_MAX;
+      fert.placeholder = 'Название удобрения (необязательно)';
+      fert.autocomplete = 'off';
+      fert.setAttribute('aria-label', 'Название удобрения');
+      fert.setAttribute('enterkeyhint', 'done');
+      form.appendChild(fert);
+    }
+
+    var note = el('textarea', 'field field-area');
+    note.maxLength = NOTE_MAX;
+    note.rows = 2;
+    note.placeholder = 'Заметка (необязательно)';
+    note.setAttribute('aria-label', 'Заметка');
+    form.appendChild(note);
+
+    var error = el('p', 'field-error');
+    error.hidden = true;
+    form.appendChild(error);
+
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
+      if (from === 'detail') {
+        openDetail(plantId);
+      } else {
+        closeSheet();
+      }
+    }));
+    var submit = el('button', 'btn btn-primary', isWater ? 'Добавить полив' : 'Добавить подкормку');
+    submit.type = 'submit';
+    actions.appendChild(submit);
+    form.appendChild(actions);
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var rec = {
+        id: uid(),
+        date: st.selected,
+        note: text(note.value, NOTE_MAX),
+        createdAt: Date.now()
+      };
+      var list = isWater ? plant.waterings : plant.feedings;
+      if (!isWater) {
+        rec.fertilizer = text(fert.value, FERT_MAX);
+      }
+      list.push(rec);
+      if (!persist()) {
+        list.pop();
+        error.textContent = STORAGE_ERROR;
+        error.hidden = false;
+        return;
+      }
+      render();
+      toast((isWater ? 'Полив добавлен: ' : 'Подкормка добавлена: ') + shortDate(rec.date));
+      if (from === 'detail') {
+        openDetail(plantId);
+      } else {
+        closeSheet();
+      }
+    });
+
+    panelEl.appendChild(form);
+
+    panelEl.appendChild(el('h3', 'pc-section', isWater ? 'История поливов' : 'История подкормок'));
+    panelEl.appendChild(buildHistory(plant, kind, function () {
+      openCare(kind, plantId, from, st);
+    }, true));
+
+    openSheet();
+  }
+
+  /* ---------- Карточка растения ---------- */
+
+  function openDetail(plantId) {
+    var plant = getPlant(plantId);
+    if (!plant) {
+      closeSheet();
+      return;
+    }
+    var today = todayKey();
+
+    panelEl.textContent = '';
+    panelEl.appendChild(buildHeader(plant.name, statusText(plant, today)));
+
+    var hero = el('div', 'plant-hero');
+    renderImage(hero, plant);
+    panelEl.appendChild(hero);
+
+    if (plant.notes) {
+      panelEl.appendChild(el('p', 'task-notes pc-notes', plant.notes));
+    }
+
+    panelEl.appendChild(buildCalendar({ plant: plant, show: ['water', 'feed'], selectable: false, state: null }));
+    panelEl.appendChild(buildLegend(['water', 'feed']));
+
+    var care = el('div', 'sheet-actions pc-care');
+    care.appendChild(makeButton('Полить', 'btn btn-primary', function () {
+      openCare('water', plantId, 'detail');
+    }));
+    care.appendChild(makeButton('Удобрить', 'btn btn-secondary', function () {
+      openCare('feed', plantId, 'detail');
+    }));
+    panelEl.appendChild(care);
+
+    var manage = el('div', 'sheet-actions pc-manage');
+    manage.appendChild(makeButton('Редактировать', 'btn btn-secondary', function () {
+      openEditor(plantId);
+    }));
+    manage.appendChild(makeButton('Удалить', 'btn btn-danger-soft', function () {
+      openDelete(plantId);
+    }));
+    panelEl.appendChild(manage);
+
+    var refresh = function () {
+      openDetail(plantId);
+    };
+    panelEl.appendChild(el('h3', 'pc-section', 'Поливы'));
+    panelEl.appendChild(buildHistory(plant, 'water', refresh, true));
+    panelEl.appendChild(el('h3', 'pc-section', 'Подкормки'));
+    panelEl.appendChild(buildHistory(plant, 'feed', refresh, true));
+
+    openSheet();
+    sheetEl.scrollTop = 0;
+    panelEl.scrollTop = 0;
+  }
+
+  /* ---------- Удаление ---------- */
+
+  function openDelete(plantId) {
+    var plant = getPlant(plantId);
+    if (!plant) {
+      return;
+    }
+    panelEl.textContent = '';
+    panelEl.appendChild(buildHeader('Удалить растение?', plant.name));
+
+    var w = plant.waterings.length;
+    var f = plant.feedings.length;
+    panelEl.appendChild(el('p', 'confirm-text',
+      'Растение будет удалено вместе со всей историей ухода: ' +
+      w + ' ' + plural(w, 'полив', 'полива', 'поливов') + ' и ' +
+      f + ' ' + plural(f, 'подкормка', 'подкормки', 'подкормок') + '. Отменить это нельзя.'));
+
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
+      openDetail(plantId);
+    }));
+    actions.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+      var snapshot = clone(plants);
+      plants = plants.filter(function (p) {
+        return p.id !== plantId;
+      });
+      if (!persist()) {
+        plants = snapshot;
+        toast(STORAGE_ERROR);
+        return;
+      }
+      closeSheet();
+      render();
+      toast('Растение удалено');
+    }));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  /* ---------- Добавление и редактирование ---------- */
+
+  function openEditor(plantId) {
+    var plant = plantId ? getPlant(plantId) : null;
+    if (plantId && !plant) {
+      return;
+    }
+    var draft = {
+      image: plant ? clone(plant.image) : { kind: 'lib', id: Art.match('').id, auto: true }
+    };
+
+    panelEl.textContent = '';
+    panelEl.appendChild(buildHeader(plant ? 'Редактировать растение' : 'Новое растение'));
+
+    var form = el('form', 'sheet-form');
+    form.noValidate = true;
+
+    var name = el('input', 'field');
+    name.type = 'text';
+    name.maxLength = NAME_MAX;
+    name.placeholder = 'Название растения';
+    name.value = plant ? plant.name : '';
+    name.autocomplete = 'off';
+    name.setAttribute('autocapitalize', 'sentences');
+    name.setAttribute('enterkeyhint', 'done');
+    name.setAttribute('aria-label', 'Название растения');
+    var nameError = el('p', 'field-error', 'Введите название');
+    nameError.hidden = true;
+
+    form.appendChild(name);
+    form.appendChild(nameError);
+
+    form.appendChild(el('label', 'field-label', 'Изображение'));
+
+    var imgRow = el('div', 'pl-image-row');
+    var preview = el('div', 'plant-thumb pl-preview');
+    var previewText = el('p', 'pl-preview-text');
+    imgRow.appendChild(preview);
+    imgRow.appendChild(previewText);
+    form.appendChild(imgRow);
+
+    var libBtn = makeButton('Из библиотеки', 'btn btn-secondary', function () {
+      lib.hidden = !lib.hidden;
+      libBtn.setAttribute('aria-expanded', lib.hidden ? 'false' : 'true');
+      if (!lib.hidden) {
+        search.focus({ preventScroll: true });
+      }
+    });
+    libBtn.setAttribute('aria-expanded', 'false');
+
+    var photoInput = el('input', 'visually-hidden');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.tabIndex = -1;
+    photoInput.setAttribute('aria-hidden', 'true');
+    photoInput.setAttribute('data-role', 'plant-photo');
+    var photoBtn = makeButton('Своё фото', 'btn btn-secondary', function () {
+      photoInput.click();
+    });
+    var autoBtn = makeButton('Подобрать по названию', 'btn btn-secondary pl-auto', function () {
+      draft.image = { kind: 'lib', id: Art.match(name.value).id, auto: true };
+      updatePreview();
+    });
+
+    var imgButtons = el('div', 'sheet-actions pl-image-buttons');
+    imgButtons.appendChild(libBtn);
+    imgButtons.appendChild(photoBtn);
+    form.appendChild(imgButtons);
+    form.appendChild(autoBtn);
+    form.appendChild(photoInput);
+
+    var imgError = el('p', 'field-error');
+    imgError.hidden = true;
+    form.appendChild(imgError);
+
+    var lib = el('div', 'pl-lib');
+    lib.hidden = true;
+    var search = el('input', 'field pl-search');
+    search.type = 'search';
+    search.placeholder = 'Найти в библиотеке';
+    search.autocomplete = 'off';
+    search.setAttribute('aria-label', 'Поиск по библиотеке');
+    var grid = el('div', 'pl-grid');
+    lib.appendChild(search);
+    lib.appendChild(grid);
+    form.appendChild(lib);
+
+    function fillGrid() {
+      grid.textContent = '';
+      var q = Art.norm(search.value);
+      var all = Art.library.concat(Art.groups);
+      var count = 0;
+      all.forEach(function (entry) {
+        if (q) {
+          var hay = Art.norm(entry.title) + ' ' + entry.keys.map(Art.norm).join(' ');
+          if (hay.indexOf(q) === -1) {
+            return;
+          }
+        }
+        count += 1;
+        var tile = el('button', 'pl-tile');
+        tile.type = 'button';
+        tile.setAttribute('data-lib', entry.id);
+        var picked = draft.image.kind === 'lib' && draft.image.id === entry.id && !draft.image.auto;
+        tile.setAttribute('aria-pressed', picked ? 'true' : 'false');
+        if (picked) {
+          tile.classList.add('is-picked');
+        }
+        var art = el('span', 'pl-tile-art');
+        art.innerHTML = Art.svg({ kind: 'lib', id: entry.id });
+        tile.appendChild(art);
+        tile.appendChild(el('span', 'pl-tile-name', entry.title));
+        tile.addEventListener('click', function () {
+          draft.image = { kind: 'lib', id: entry.id, auto: false };
+          updatePreview();
+        });
+        grid.appendChild(tile);
+      });
+      if (count === 0) {
+        grid.appendChild(el('p', 'pc-hist-empty', 'Ничего не найдено. Выберите группу или своё фото.'));
+      }
+    }
+
+    function updatePreview() {
+      renderImage(preview, { name: name.value, image: draft.image });
+      var t;
+      if (draft.image.kind === 'photo') {
+        t = 'Своё фото';
+      } else if (draft.image.auto) {
+        t = 'Подобрано по названию: ' + Art.title(draft.image);
+      } else {
+        t = 'Из библиотеки: ' + Art.title(draft.image);
+      }
+      previewText.textContent = t;
+      autoBtn.hidden = draft.image.kind === 'lib' && draft.image.auto;
+      imgError.hidden = true;
+      fillGrid();
+    }
+
+    name.addEventListener('input', function () {
+      nameError.hidden = true;
+      if (draft.image.kind === 'lib' && draft.image.auto) {
+        draft.image = { kind: 'lib', id: Art.match(name.value).id, auto: true };
+        updatePreview();
+      }
+    });
+    search.addEventListener('input', fillGrid);
+    search.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+      }
+    });
+
+    photoInput.addEventListener('change', function () {
+      var file = photoInput.files && photoInput.files[0];
+      photoInput.value = '';
+      if (!file) {
+        return;
+      }
+      processPhoto(file, function (err, data) {
+        if (err) {
+          imgError.textContent = 'Не удалось открыть это фото. Выберите другое изображение.';
+          imgError.hidden = false;
+          return;
+        }
+        draft.image = { kind: 'photo', data: data };
+        updatePreview();
+      });
+    });
+
+    form.appendChild(el('label', 'field-label', 'Общие заметки'));
+    var notes = el('textarea', 'field field-area');
+    notes.maxLength = NOTES_MAX;
+    notes.rows = 3;
+    notes.placeholder = 'Свет, грунт, особенности ухода (необязательно)';
+    notes.value = plant ? plant.notes : '';
+    notes.setAttribute('aria-label', 'Общие заметки');
+    form.appendChild(notes);
+
+    var saveError = el('p', 'field-error');
+    saveError.hidden = true;
+    form.appendChild(saveError);
+
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
+      if (plant) {
+        openDetail(plant.id);
+      } else {
+        closeSheet();
+      }
+    }));
+    var submit = el('button', 'btn btn-primary', plant ? 'Сохранить' : 'Добавить');
+    submit.type = 'submit';
+    actions.appendChild(submit);
+    form.appendChild(actions);
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var value = text(name.value, NAME_MAX);
+      if (!value) {
+        nameError.hidden = false;
+        name.focus();
+        return;
+      }
+      var snapshot = clone(plants);
+      var target = plant;
+      if (target) {
+        target.name = value;
+        target.notes = text(notes.value, NOTES_MAX);
+        target.image = clone(draft.image);
+      } else {
+        target = {
+          id: uid(),
+          name: value,
+          notes: text(notes.value, NOTES_MAX),
+          image: clone(draft.image),
+          createdAt: Date.now(),
+          waterings: [],
+          feedings: []
+        };
+        plants.push(target);
+      }
+      if (!persist()) {
+        plants = snapshot;
+        saveError.textContent = STORAGE_ERROR;
+        saveError.hidden = false;
+        return;
+      }
+      render();
+      toast(plant ? 'Изменения сохранены' : 'Растение добавлено');
+      if (plant) {
+        openDetail(target.id);
+      } else {
+        closeSheet();
+      }
+    });
+
+    panelEl.appendChild(form);
+    updatePreview();
+    openSheet();
+    if (!plant) {
+      name.focus();
+    }
+  }
+
+  /* ---------- Список ---------- */
+
+  function buildRow(plant, today) {
+    var row = el('article', 'glass-card plant-row');
+    row.setAttribute('data-plant-id', plant.id);
+
+    var main = el('button', 'plant-main');
+    main.type = 'button';
+    main.setAttribute('aria-label', 'Открыть карточку растения «' + plant.name + '»');
+    var thumb = el('span', 'plant-thumb');
+    renderImage(thumb, plant);
+    main.appendChild(thumb);
+
+    var info = el('span', 'plant-info');
+    info.appendChild(el('span', 'plant-name', plant.name));
+    var watered = wateredOn(plant, today);
+    info.appendChild(el('span', 'plant-status' + (watered ? ' is-ok' : ''), statusText(plant, today)));
+    var lastFeed = lastDate(plant.feedings);
+    info.appendChild(el('span', 'plant-status plant-status-sub', lastFeed ? 'Подкормка: ' + shortDate(lastFeed) : 'Подкормок пока нет'));
+    main.appendChild(info);
+    main.addEventListener('click', function () {
+      openDetail(plant.id);
+    });
+    row.appendChild(main);
+
+    var actions = el('div', 'plant-actions');
+    var water = makeButton('Полить', 'btn btn-primary plant-btn', function () {
+      openCare('water', plant.id, 'list');
+    });
+    water.setAttribute('data-act', 'water');
+    water.setAttribute('aria-label', 'Полить: ' + plant.name);
+    var feed = makeButton('Удобрить', 'btn btn-secondary plant-btn', function () {
+      openCare('feed', plant.id, 'list');
+    });
+    feed.setAttribute('data-act', 'feed');
+    feed.setAttribute('aria-label', 'Удобрить: ' + plant.name);
+    actions.appendChild(water);
+    actions.appendChild(feed);
+    row.appendChild(actions);
+    return row;
+  }
+
+  function render() {
+    var today = todayKey();
+    listEl.textContent = '';
+    if (plants.length === 0) {
+      var empty = el('div', 'glass-card plants-card plants-empty');
+      empty.appendChild(el('p', 'plants-title', 'Растений пока нет'));
+      empty.appendChild(el('p', 'plants-text', 'Добавьте первое растение, чтобы записывать полив и подкормки и видеть историю ухода.'));
+      empty.appendChild(makeButton('Добавить растение', 'btn btn-primary', function () {
+        openEditor(null);
+      }));
+      listEl.appendChild(empty);
+      return;
+    }
+    plants.forEach(function (plant) {
+      listEl.appendChild(buildRow(plant, today));
+    });
+  }
+
+  /* ---------- Подключение ---------- */
+
+  addBtn.addEventListener('click', function () {
+    openEditor(null);
+  });
+
+  function refreshFromStorage() {
+    if (sheetEl.hidden) {
+      plants = load();
+      render();
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      refreshFromStorage();
+    }
+  });
+  window.addEventListener('pageshow', refreshFromStorage);
+
+  function goToPlants() {
+    var tab = document.querySelector('.tab[data-tab="plants"]');
+    if (tab) {
+      tab.click();
+    }
+  }
+
+  // Небольшой интерфейс для Главной: чтение (без записи) и открытие карточки
+  window.ModoPlants = {
+    read: load,
+    isWateredOn: wateredOn,
+    renderImage: renderImage,
+    todayKey: todayKey,
+    openCard: function (id) {
+      goToPlants();
+      plants = load();
+      render();
+      openDetail(id);
+    },
+    openAdd: function () {
+      goToPlants();
+      plants = load();
+      render();
+      openEditor(null);
+    }
+  };
+
+  render();
+})();
