@@ -3,18 +3,22 @@
 
   var tabbarInner = document.querySelector('.tabbar-inner');
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  // В нижней панели только постоянные разделы; остальные модули открываются из бокового меню
+  var barTabs = tabs.filter(function (tab) {
+    return tabbarInner.contains(tab);
+  });
   var screens = Array.prototype.slice.call(document.querySelectorAll('.screen'));
 
   // Показывает экран с указанным именем и подсвечивает нужную вкладку
   function showScreen(name) {
-    var index = 0;
+    var index = -1;
 
-    tabs.forEach(function (tab, i) {
+    tabs.forEach(function (tab) {
       var isActive = tab.getAttribute('data-tab') === name;
       tab.classList.toggle('is-active', isActive);
       if (isActive) {
         tab.setAttribute('aria-current', 'page');
-        index = i;
+        index = barTabs.indexOf(tab);
       } else {
         tab.removeAttribute('aria-current');
       }
@@ -28,8 +32,9 @@
       }
     });
 
-    // Двигаем стеклянную капсулу под активную вкладку
-    tabbarInner.style.setProperty('--i', index);
+    // Двигаем капсулу под активную вкладку; если открыт модуль из меню — капсулу прячем
+    tabbarInner.classList.toggle('no-active', index < 0);
+    tabbarInner.style.setProperty('--i', Math.max(index, 0));
   }
 
   tabs.forEach(function (tab) {
