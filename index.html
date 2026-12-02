@@ -16,10 +16,17 @@
   <link rel="apple-touch-icon" sizes="167x167" href="icon-167.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="style.css?v=7">
-  <link rel="stylesheet" href="modo.css?v=1">
+  <link rel="stylesheet" href="modo.css?v=3">
 </head>
 <body>
   <div class="app">
+
+    <header class="topbar">
+      <button class="menu-btn" id="menu-open" type="button" aria-label="Открыть меню модулей" aria-controls="drawer" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>
+      </button>
+      <span class="topbar-title">MODO</span>
+    </header>
 
     <main class="screens">
 
@@ -30,6 +37,17 @@
           <p class="subtitle">Сводка на сегодня</p>
         </header>
         <div class="home-cards" id="home-cards"></div>
+      </section>
+
+      <section class="screen" id="screen-plants" data-screen="plants" hidden>
+        <header class="screen-header">
+          <h1>Растения</h1>
+          <p class="subtitle">Уход и полив</p>
+        </header>
+        <div class="glass-card plants-card">
+          <p class="plants-title">Раздел скоро появится</p>
+          <p class="plants-text">Здесь будут ваши растения и напоминания об уходе. Пока этот раздел пуст, а остальные модули работают как обычно.</p>
+        </div>
       </section>
 
       <section class="screen" id="screen-habits" data-screen="habits" hidden>
@@ -98,19 +116,9 @@
           <span>Главная</span>
         </button>
 
-        <button class="tab" type="button" data-tab="habits" aria-label="Привычки">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.4 2.6 2.6 4.9-5.3"/></svg>
-          <span>Привычки</span>
-        </button>
-
-        <button class="tab" type="button" data-tab="planner" aria-label="Планер">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.2 1.2 2.1-2.4M3.8 11.9 5 13.1l2.1-2.4M3.8 17.4 5 18.6l2.1-2.4"/></svg>
-          <span>Планер</span>
-        </button>
-
-        <button class="tab" type="button" data-tab="finance" aria-label="Финансы">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
-          <span>Финансы</span>
+        <button class="tab" type="button" data-tab="plants" aria-label="Растения">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-13.5 14-14.5 0 9-5 14.5-13 14.5z"/><path d="M5 19c2.5-4 5-6.5 8.5-8.5"/></svg>
+          <span>Растения</span>
         </button>
 
         <button class="tab" type="button" data-tab="settings" aria-label="Настройки">
@@ -120,17 +128,44 @@
       </div>
     </nav>
 
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <aside class="drawer" id="drawer" aria-label="Модули" aria-hidden="true">
+      <div class="drawer-head">
+        <span class="drawer-brand">MODO</span>
+        <button class="icon-btn drawer-close" id="menu-close" type="button" aria-label="Закрыть меню" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </div>
+      <p class="drawer-label">Модули</p>
+      <!-- Чтобы добавить модуль: одна кнопка здесь (data-tab = имя экрана) и один раздел <section class="screen"> -->
+      <nav class="drawer-list" aria-label="Модули приложения">
+        <button class="tab drawer-item" type="button" data-tab="planner" aria-label="Планер" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.2 1.2 2.1-2.4M3.8 11.9 5 13.1l2.1-2.4M3.8 17.4 5 18.6l2.1-2.4"/></svg>
+          <span>Планер</span>
+        </button>
+        <button class="tab drawer-item" type="button" data-tab="habits" aria-label="Привычки" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.4 2.6 2.6 4.9-5.3"/></svg>
+          <span>Привычки</span>
+        </button>
+        <button class="tab drawer-item" type="button" data-tab="finance" aria-label="Финансы" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
+          <span>Финансы</span>
+        </button>
+      </nav>
+    </aside>
+
     <div class="sheet-backdrop" id="sheet" hidden>
       <div class="sheet" id="sheet-panel" role="dialog" aria-modal="true"></div>
     </div>
 
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
   <script src="habits.js?v=2"></script>
   <script src="planner.js?v=4"></script>
   <script src="finance.js?v=4"></script>
   <script src="settings.js?v=7"></script>
   <script src="home.js?v=6"></script>
+  <script src="menu.js?v=2"></script>
 </body>
 </html>
