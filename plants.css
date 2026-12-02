@@ -1,0 +1,649 @@
+/* ==========================================================
+   MODO — модуль «Растения» (стили). Подключается после modo.css
+   и использует его цвета, тени и скругления.
+   ========================================================== */
+
+/* ---------- Экран и список ---------- */
+
+.plant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plant-row {
+  padding: 14px;
+}
+
+.plant-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.plant-main:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--r-m);
+}
+
+.plant-thumb {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 84px;
+  height: 84px;
+  padding: 4px;
+  border-radius: 26px;
+  overflow: hidden;
+  background: var(--grad-in);
+  box-shadow: var(--sh-in);
+}
+
+.plant-thumb > svg,
+.plant-thumb > .plant-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 22px;
+  object-fit: cover;
+}
+
+.plant-info {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.plant-name {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.plant-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.plant-status.is-ok {
+  color: #2c8a57;
+  font-weight: 600;
+}
+
+.plant-status-sub {
+  margin-top: 1px;
+  font-size: 13px;
+}
+
+.plant-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.plant-actions .btn {
+  flex: 1;
+  height: 48px;
+}
+
+.plants-empty {
+  text-align: left;
+}
+
+.plants-card .btn {
+  width: 100%;
+  margin-top: 16px;
+}
+
+/* ---------- Карточка растения и окна ухода ---------- */
+
+.plant-hero {
+  width: 132px;
+  height: 132px;
+  margin: 0 auto 16px;
+  padding: 5px;
+  border-radius: 38px;
+  overflow: hidden;
+  background: var(--grad-in);
+  box-shadow: var(--sh-in);
+}
+
+.plant-hero > svg,
+.plant-hero > .plant-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 33px;
+  object-fit: cover;
+}
+
+.pc-notes {
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pc-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pc-nav .cal-title {
+  margin: 0;
+}
+
+.pc-nav-btn {
+  width: 36px;
+  height: 36px;
+}
+
+.pc-nav-btn:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.pc-nav-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pc-day {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+}
+
+button.pc-day {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.pc-day:disabled {
+  cursor: default;
+}
+
+button.pc-day.is-selected {
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s), 0 0 0 1.5px var(--text-secondary);
+  font-weight: 700;
+}
+
+.pc-day.has-water::before,
+.pc-day.has-feed::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+}
+
+.pc-day.has-water::before {
+  left: 50%;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: #4a8fe0;
+}
+
+.pc-day.has-feed::after {
+  left: 50%;
+  margin-left: -3px;
+  border-radius: 1.5px;
+  background: #d99a2b;
+  transform: rotate(45deg);
+}
+
+.pc-day.has-water.has-feed::before {
+  margin-left: -8px;
+}
+
+.pc-day.has-water.has-feed::after {
+  margin-left: 2px;
+}
+
+.pc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 12px 0 4px 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.pc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pc-mark {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+}
+
+.pc-mark-water {
+  border-radius: 50%;
+  background: #4a8fe0;
+}
+
+.pc-mark-feed {
+  border-radius: 2px;
+  background: #d99a2b;
+  transform: rotate(45deg);
+}
+
+.pc-selected {
+  margin: 12px 0 14px 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pc-care,
+.pc-manage {
+  margin-top: 14px;
+}
+
+.pc-manage {
+  margin-top: 10px;
+}
+
+.pc-section {
+  margin: 22px 0 8px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.pc-hist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-hist-empty {
+  margin: 0 0 0 4px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.pc-hist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-s);
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s);
+}
+
+.pc-hist-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.pc-hist-date {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pc-hist-fert {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.pc-hist-note {
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pc-hist-del {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pc-hist-del svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pc-hist-del.is-armed {
+  width: auto;
+  padding: 0 12px;
+  border-radius: 17px;
+  color: #d9453b;
+}
+
+.pc-hist-more {
+  flex: none;
+  height: 42px;
+  margin-top: 4px;
+}
+
+/* ---------- Выбор изображения ---------- */
+
+.pl-image-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.pl-preview {
+  width: 84px;
+  height: 84px;
+}
+
+.pl-preview-text {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.pl-image-buttons {
+  margin-top: 0;
+}
+
+.pl-image-buttons .btn,
+.pl-auto {
+  height: 44px;
+  font-size: 15px;
+}
+
+.pl-auto {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.pl-lib {
+  margin-top: 12px;
+}
+
+.pl-search {
+  margin-bottom: 12px;
+}
+
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-height: 264px;
+  padding: 6px 4px 10px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pl-grid .pc-hist-empty {
+  grid-column: 1 / -1;
+}
+
+.pl-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 4px 8px;
+  border: var(--edge);
+  border-radius: 20px;
+  background: var(--grad-up);
+  box-shadow: var(--sh-up-s);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pl-tile.is-picked {
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s), 0 0 0 1.5px var(--text-secondary);
+}
+
+.pl-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.pl-tile-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.pl-tile-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pl-tile-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Уведомление ---------- */
+
+.toast {
+  position: fixed;
+  top: calc(var(--safe-top, 0px) + 12px);
+  left: 50%;
+  z-index: 60;
+  max-width: calc(100% - 32px);
+  padding: 12px 20px;
+  border: var(--edge);
+  border-radius: 24px;
+  background: var(--grad-up);
+  box-shadow: var(--sh-up);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -12px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  pointer-events: none;
+}
+
+.toast.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- Виджет «Растения» на Главной ---------- */
+
+.home-plants {
+  padding: 18px 0 8px;
+}
+
+.hpl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 20px 0 20px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hpl-head:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: 16px;
+}
+
+.hpl-head .home-chevron {
+  display: inline-flex;
+}
+
+.hpl-strip {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 6px 20px 16px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.hpl-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.hpl-item {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 112px;
+  padding: 8px 8px 10px;
+  border: var(--edge);
+  border-radius: var(--r-m);
+  background: var(--grad-up);
+  box-shadow: var(--sh-up-s);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  scroll-snap-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hpl-item:active {
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s);
+}
+
+.hpl-item:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.hpl-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s);
+}
+
+.hpl-thumb > svg,
+.hpl-thumb > .plant-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hpl-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.4em;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.hpl-status {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: var(--grad-in);
+  box-shadow: var(--sh-in-s);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.hpl-status.is-ok {
+  color: #2c8a57;
+}
+
+.hpl-empty {
+  display: block;
+  padding: 12px 20px 14px;
+}
+
+.hpl-empty .btn {
+  width: 100%;
+  margin-top: 14px;
+}
+
+@media (max-width: 374px) {
+  .plant-thumb,
+  .pl-preview {
+    width: 72px;
+    height: 72px;
+  }
+
+  .plant-name {
+    font-size: 18px;
+  }
+
+  .plant-row {
+    padding: 12px;
+  }
+
+  .pl-grid {
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}
