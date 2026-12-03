@@ -18,6 +18,14 @@
   var MAX_ITEMS = 50000;
   var MAX_KOP = 99999999999;
   var FLASH_KEY = 'mylife.flash'; // только sessionStorage: короткое сообщение после импорта
+  var KEY_IMPORT = 'mylife.import.v1'; // журнал: признак незавершённого импорта (не входит в копию)
+  var KEY_META = 'mylife.meta.v1'; // даты последнего экспорта и проверки копии (не входит в копию)
+  var EMERGENCY_APP = 'my-life-app-emergency'; // отдельный идентификатор: обычный импорт такой файл отвергает
+  /* Состав аварийной копии определён явно: пять разделов данных (REGISTRY: привычки, задачи, финансы,
+     профиль, растения вместе с фотографиями и историей, они лежат внутри своих ключей) плюс два служебных
+     ключа, журнал импорта и даты копий. Прочие ключи, даже начинающиеся с «mylife.», в файл не попадают:
+     в нём только их имена (otherKeys), без значений. */
+  var REMIND_DAYS = 14; // через сколько дней без новой копии показывать напоминание
 
   var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -281,6 +289,15 @@
     }
   }
 
+  // Отличает «ключа нет» (value === null) от «прочитать не удалось» (ok === false)
+  function readRawStrict(key) {
+    try {
+      return { ok: true, value: localStorage.getItem(key), error: '' };
+    } catch (e) {
+      return { ok: false, value: null, error: (e && e.name) || 'Error' };
+    }
+  }
+
   function writeJson(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
@@ -288,6 +305,87 @@
     } catch (e) {
       return false;
     }
+  }
+
+  /* ---------- Служебные ключи: сведения о копиях и журнал импорта ----------
+     Ни один из них не входит в REGISTRY, поэтому в резервную копию они не попадают
+     и при импорте не затрагиваются. */
+
+  function validIso(v) {
+    return typeof v === 'string' && !isNaN(Date.parse(v));
+  }
+
+  function readMeta() {
+    var meta = { lastExportAt: '', lastVerifyAt: '' };
+    var raw = readRaw(KEY_META);
+    if (raw === null) {
+      return meta;
+    }
+    try {
+      var value = JSON.parse(raw);
+      if (isObj(value)) {
+        meta.lastExportAt = validIso(value.lastExportAt) ? value.lastExportAt : '';
+        meta.lastVerifyAt = validIso(value.lastVerifyAt) ? value.lastVerifyAt : '';
+      }
+    } catch (e) {
+      /* повреждённый служебный ключ считаем пустым */
+    }
+    return meta;
+  }
+
+  // Запоминает дату события. Это справочная информация: если записать не удалось, ничего страшного.
+  function touchMeta(field) {
+    var meta = readMeta();
+    meta[field] = new Date().toISOString();
+    writeJson(KEY_META, meta);
+  }
+
+  // Журнал есть - значит, прошлый импорт не дошёл до конца. Возвращает null или { startedAt }
+  // null - журнала нет. { unreadable: true } - прочитать журнал не удалось: считаем, что он может быть
+  // (безопасный режим), и ничего не пишем. Иначе { startedAt, keys }.
+  function readJournal() {
+    var state = readRawStrict(KEY_IMPORT);
+    if (!state.ok) {
+      return { unreadable: true, startedAt: '', keys: null };
+    }
+    var raw = state.value;
+    if (raw === null) {
+      return null;
+    }
+    var startedAt = '';
+    var keys = null; // null - список не удалось прочитать: тогда нужны все разделы
+    try {
+      var value = JSON.parse(raw);
+      if (isObj(value) && validIso(value.startedAt)) {
+        startedAt = value.startedAt;
+      }
+      if (isObj(value) && Array.isArray(value.keys) && value.keys.length > 0 && value.keys.every(isKnownKey)) {
+        keys = value.keys.slice();
+      }
+    } catch (e) {
+      /* журнал есть, даты нет */
+    }
+    return { unreadable: false, startedAt: startedAt, keys: keys };
+  }
+
+  function isJournalUnreadable() {
+    var state = readJournal();
+    return !!(state && state.unreadable);
+  }
+
+  // Разделы, которые обязательно должны быть в файле для завершения восстановления (порядок как в REGISTRY)
+  function requiredKeys(journal) {
+    var out = [];
+    REGISTRY.forEach(function (section) {
+      if (!journal.keys || journal.keys.indexOf(section.key) !== -1) {
+        out.push(section.key);
+      }
+    });
+    return out;
+  }
+
+  function hasUserData(summary) {
+    return summary.habits + summary.tasks + summary.ops + summary.plants > 0 || !!summary.name;
   }
 
   // Текущие данные приложения в «чистом» виде: { ключ: значение }
@@ -502,6 +600,7 @@
     if (backupCountsEl) {
       backupCountsEl.textContent = 'Сейчас в приложении: ' + countsText(summarize(readCurrentData())) + '.';
     }
+    renderBackupInfo();
   }
 
   /* ---------- Контрольная сумма CRC-32 ----------
@@ -550,8 +649,12 @@
     return hex;
   }
 
+  function integrityTextOf(value) {
+    return JSON.stringify(JSON.parse(JSON.stringify(value)));
+  }
+
   function integrityText(sections, attachments) {
-    return JSON.stringify(JSON.parse(JSON.stringify({ sections: sections, attachments: attachments })));
+    return integrityTextOf({ sections: sections, attachments: attachments });
   }
 
   function countOf(value) {
@@ -576,7 +679,7 @@
     };
   }
 
-  function downloadFile(json, name) {
+  function downloadFile(json, name, say, emergency) {
     var blob = new Blob([json], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var link = document.createElement('a');
@@ -589,18 +692,193 @@
     setTimeout(function () {
       URL.revokeObjectURL(url);
     }, 60000);
-    setBackupStatus('Файл «' + name + '» подготовлен. Если он открылся в браузере, нажмите «Поделиться» и выберите «Сохранить в Файлы».', 'ok');
+    if (emergency) {
+      say('Файл «' + name + '» подготовлен. Если он открылся в браузере, нажмите «Поделиться» и выберите «Сохранить в Файлы». ' + EMERGENCY_NOTE, 'ok');
+      return;
+    }
+    touchMeta('lastExportAt');
+    renderBackupInfo();
+    say('Файл «' + name + '» подготовлен. Если он открылся в браузере, нажмите «Поделиться» и выберите «Сохранить в Файлы».', 'ok');
   }
 
-  function exportBackup() {
+  /* ---------- Аварийная копия ----------
+     Только читает localStorage: ничего не пишет, не нормализует, не трогает журнал, дату экспорта и блокировки.
+     Обычный импорт такой файл отвергает (другой app), поэтому восстановить из него данные приложение не может. */
+
+  var EMERGENCY_NOTE = 'Это не обычная резервная копия: в ней могут быть неполные или смешанные данные, приложение не восстанавливает из неё данные и не снимает предупреждение.';
+  var lastEmergencyStamp = '';
+  var emergencySeq = 0;
+
+  /* Состав аварийной копии определён явно и целиком:
+       1) ключи данных модулей: ровно те же, что и в обычной копии (список REGISTRY: привычки, задачи, финансы, имя, растения
+          вместе с фотографиями, историей и заметками, которые хранятся внутри ключа растений);
+       2) служебные ключи: журнал mylife.import.v1 (обязательно) и mylife.meta.v1 (даты копий, для справки).
+     Прочие ключи «mylife.*» не копируются: в файл попадают только их имена (otherKeys), чтобы ничего не скрывать,
+     но и чужие данные не выгружать. Новый модуль приложения попадает в аварийную копию тогда же, когда его ключ
+     добавлен в REGISTRY (то есть в обычную резервную копию). */
+  function emergencyKeys() {
+    var keys = REGISTRY.map(function (section) {
+      return section.key;
+    });
+    keys.push(KEY_IMPORT, KEY_META);
+    return keys;
+  }
+
+  function emergencyEntry(key) {
+    var state = readRawStrict(key);
+    if (!state.ok) {
+      return { state: 'unreadable', raw: null, json: null, valid: null, count: null, error: state.error };
+    }
+    if (state.value === null) {
+      return { state: 'absent', raw: null, json: null, valid: null, count: null, error: '' };
+    }
+    var entry = { state: 'present', raw: state.value, json: false, valid: null, count: null, error: '' };
+    var parsed;
+    try {
+      parsed = JSON.parse(state.value);
+      entry.json = true;
+    } catch (e) {
+      return entry;
+    }
+    entry.count = Array.isArray(parsed) ? parsed.length : null;
+    for (var i = 0; i < REGISTRY.length; i += 1) {
+      if (REGISTRY[i].key === key) {
+        try {
+          var ctx = { errors: [] };
+          REGISTRY[i].check(parsed, ctx);
+          entry.valid = ctx.errors.length === 0;
+        } catch (e2) {
+          entry.valid = false;
+        }
+      }
+    }
+    return entry;
+  }
+
+  // Имена прочих ключей «mylife.*» (без значений); null - перечислить ключи не удалось
+  function otherAppKeys(known) {
+    try {
+      var names = [];
+      for (var i = 0; i < localStorage.length; i += 1) {
+        var name = localStorage.key(i);
+        if (typeof name === 'string' && name.indexOf('mylife.') === 0 && known.indexOf(name) === -1) {
+          names.push(name);
+        }
+      }
+      return names.sort();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function emergencyBody(journal, entries, otherKeys) {
+    return { journal: journal, entries: entries, otherKeys: otherKeys };
+  }
+
+  function buildEmergency() {
+    var keys = emergencyKeys();
+    var entries = {};
+    keys.forEach(function (key) {
+      entries[key] = emergencyEntry(key);
+    });
+    var journal = readJournal();
+    var summary = journal ? { state: journal.unreadable ? 'unreadable' : 'present', startedAt: journal.startedAt, keys: journal.keys } : { state: 'absent', startedAt: '', keys: null };
+    var body = emergencyBody(summary, entries, otherAppKeys(keys));
+    return {
+      app: EMERGENCY_APP,
+      kind: 'emergency',
+      emergencyVersion: 1,
+      status: summary.state === 'unreadable' ? 'journal-unreadable' : 'incomplete-import-possible',
+      warning: 'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения MODO, обычный импорт её не принимает.',
+      appVersion: APP_VERSION,
+      createdAt: new Date().toISOString(),
+      journal: body.journal,
+      entries: body.entries,
+      otherKeys: body.otherKeys,
+      integrity: { algorithm: 'crc32', value: crcHex(crc32(integrityTextOf(body))) }
+    };
+  }
+
+  function emergencyName() {
+    var now = new Date();
+    var stamp = dateKey(now) + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '-' + String(now.getMilliseconds() + 1000).slice(1);
+    if (stamp === lastEmergencyStamp) {
+      emergencySeq += 1;
+    } else {
+      lastEmergencyStamp = stamp;
+      emergencySeq = 1;
+    }
+    return 'my-life-EMERGENCY-' + stamp + (emergencySeq > 1 ? '-' + emergencySeq : '') + '.json';
+  }
+
+  function exportEmergency() {
+    var say = setBackupStatus;
+    if (!readJournal()) {
+      say('Аварийная копия доступна только при незавершённом импорте.', 'error');
+      return;
+    }
+    var json;
+    var name = emergencyName();
+    try {
+      json = JSON.stringify(buildEmergency(), null, 2);
+    } catch (e) {
+      say('Не удалось подготовить аварийную копию. Данные не изменены.', 'error');
+      return;
+    }
+    // Как и в обычном экспорте: «Поделиться» вызывается сразу после нажатия, без ожидания
+    var file = null;
+    try {
+      file = new File([json], name, { type: 'application/json' });
+    } catch (e2) {
+      file = null;
+    }
+    if (file && navigator.share && navigator.canShare) {
+      var canShare = false;
+      try {
+        canShare = navigator.canShare({ files: [file] });
+      } catch (e3) {
+        canShare = false;
+      }
+      if (canShare) {
+        navigator.share({ files: [file] }).then(function () {
+          say('Аварийная копия сохранена. ' + EMERGENCY_NOTE, 'ok');
+        }, function (error) {
+          if (error && error.name === 'AbortError') {
+            say('Сохранение отменено.', '');
+          } else {
+            downloadFile(json, name, say, true);
+          }
+        });
+        return;
+      }
+    }
+    downloadFile(json, name, say, true);
+  }
+
+  // onStatus - необязательная функция: получает те же сообщения (для окна импорта)
+  function exportBackup(onStatus) {
     var backup;
     var json;
+    var say = function (text, kind) {
+      setBackupStatus(text, kind);
+      if (typeof onStatus === 'function') {
+        onStatus(text, kind);
+      }
+    };
+    // Пока есть журнал прерванного импорта, текущие данные могут быть неполными: копию не создаём
+    var pending = readJournal();
+    if (pending) {
+      say(pending.unreadable ?
+        'Сохранение копии отключено: не удаётся прочитать журнал прерванного импорта, поэтому нельзя быть уверенным, что данные целы. Можно сохранить аварийную копию.' :
+        'Сохранение копии отключено: прошлое восстановление не завершено, текущие данные могут быть неполными. Сначала завершите восстановление из файла.', 'error');
+      return;
+    }
     var name = 'my-life-backup-' + dateKey(new Date()) + '.json';
     try {
       backup = buildBackup();
       json = JSON.stringify(backup, null, 2);
     } catch (e) {
-      setBackupStatus('Не удалось подготовить файл.', 'error');
+      say('Не удалось подготовить файл.', 'error');
       return;
     }
 
@@ -621,18 +899,20 @@
       }
       if (canShare) {
         navigator.share({ files: [file] }).then(function () {
-          setBackupStatus('Резервная копия готова.', 'ok');
+          touchMeta('lastExportAt');
+          renderBackupInfo();
+          say('Резервная копия готова.', 'ok');
         }, function (error) {
           if (error && error.name === 'AbortError') {
-            setBackupStatus('Сохранение отменено.', '');
+            say('Сохранение отменено.', '');
           } else {
-            downloadFile(json, name);
+            downloadFile(json, name, say);
           }
         });
         return;
       }
     }
-    downloadFile(json, name);
+    downloadFile(json, name, say);
   }
 
   /* ---------- Резервная копия: импорт ---------- */
@@ -644,6 +924,23 @@
       }
     }
     return short(key);
+  }
+
+  function isKnownKey(key) {
+    for (var i = 0; i < REGISTRY.length; i += 1) {
+      if (REGISTRY[i].key === key) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Число записей в разделе, которого мы не понимаем: берём заявленное или считаем сами (null - неизвестно)
+  function entryCount(entry) {
+    if (isNum(entry.count) && entry.count >= 0 && Math.floor(entry.count) === entry.count) {
+      return entry.count;
+    }
+    return Object.prototype.hasOwnProperty.call(entry, 'data') ? countOf(entry.data) : null;
   }
 
   // Формат 2: проверяет вложения, контрольную сумму, схемы и количество записей.
@@ -674,7 +971,21 @@
     Object.keys(json.sections).forEach(function (key) {
       var entry = json.sections[key];
       var label = sectionLabel(key);
-      if (!isObj(entry) || !Object.prototype.hasOwnProperty.call(entry, 'data')) {
+      if (!isObj(entry)) {
+        result.errors.push('Раздел «' + label + '»: неверный формат.');
+        return;
+      }
+      // Раздел, которого это приложение не знает, или известный раздел более новой схемы:
+      // не читаем и не восстанавливаем, но показываем пользователю
+      if (!isKnownKey(key)) {
+        result.skipped.push({ key: key, label: short(key), count: entryCount(entry), kind: 'unknown' });
+        return;
+      }
+      if (isNum(entry.schema) && entry.schema > SCHEMA_VERSION) {
+        result.skipped.push({ key: key, label: label, count: entryCount(entry), kind: 'schema' });
+        return;
+      }
+      if (!Object.prototype.hasOwnProperty.call(entry, 'data')) {
         result.errors.push('Раздел «' + label + '»: неверный формат.');
         return;
       }
@@ -692,7 +1003,7 @@
   }
 
   function parseBackup(text) {
-    var result = { ok: false, errors: [], data: null, exportedAt: '', missing: [], format: 0, checked: false };
+    var result = { ok: false, errors: [], data: null, exportedAt: '', missing: [], skipped: [], format: 0, checked: false, emergency: false, emergencyDoc: null };
 
     if (text.charCodeAt(0) === 0xfeff) {
       text = text.slice(1);
@@ -704,13 +1015,22 @@
       result.errors.push('Файл не является корректным JSON-файлом.');
       return result;
     }
+    if (isObj(json) && json.app === EMERGENCY_APP) {
+      // Аварийный файл никогда не превращается в данные для записи: ok остаётся false
+      result.emergency = true;
+      result.emergencyDoc = json;
+      result.errors.push('Это аварийная копия. Приложение не восстанавливает данные из таких файлов: в них могут быть неполные или смешанные данные. ' +
+        'Для восстановления нужна обычная резервная копия.');
+      return result;
+    }
     if (!isObj(json) || json.app !== APP_ID) {
       result.errors.push('Это не резервная копия приложения «' + APP_NAME + '».');
       return result;
     }
     if (json.formatVersion !== 1 && json.formatVersion !== FORMAT_VERSION) {
       if (isNum(json.formatVersion) && json.formatVersion > FORMAT_VERSION) {
-        result.errors.push('Файл создан более новой версией приложения. Обновите приложение и повторите попытку.');
+        result.errors.push('Файл создан более новой версией приложения (формат ' + json.formatVersion + '; это приложение читает форматы 1 и ' + FORMAT_VERSION + '). ' +
+          'Он не будет открыт целиком, чтобы не потерять данные. Обновите приложение и повторите попытку.');
       } else {
         result.errors.push('Неподдерживаемая версия формата файла.');
       }
@@ -722,7 +1042,14 @@
         result.errors.push('В файле нет раздела с данными.');
         return result;
       }
-      rawData = json.data;
+      rawData = {};
+      Object.keys(json.data).forEach(function (key) {
+        if (isKnownKey(key)) {
+          rawData[key] = json.data[key];
+        } else {
+          result.skipped.push({ key: key, label: short(key), count: countOf(json.data[key]), kind: 'unknown' });
+        }
+      });
     } else {
       rawData = readSectionsV2(json, result);
       if (!rawData) {
@@ -735,8 +1062,15 @@
     var ctx = { errors: [] };
     var clean = {};
     var known = {};
+    var skippedKey = {};
+    result.skipped.forEach(function (item) {
+      skippedKey[item.key] = true;
+    });
     REGISTRY.forEach(function (section) {
       known[section.key] = true;
+      if (skippedKey[section.key]) {
+        return; // раздел более новой схемы: не читаем, текущие данные остаются
+      }
       if (!Object.prototype.hasOwnProperty.call(rawData, section.key)) {
         if (section.optional) {
           result.missing.push(section.label);
@@ -753,6 +1087,9 @@
       }
     });
 
+    if (ctx.errors.length === 0 && Object.keys(clean).length === 0) {
+      ctx.errors.push('В файле нет ни одного раздела, который это приложение может восстановить.');
+    }
     if (ctx.errors.length > 0) {
       result.errors = ctx.errors;
       return result;
@@ -763,37 +1100,130 @@
     return result;
   }
 
-  // Записывает все разделы или, если что-то пошло не так, возвращает всё как было
+  /* Записывает разделы из файла. Результат (строка):
+       'ok'          - записано, журнал снят;
+       'not-started' - журнал записать не удалось, данные не тронуты;
+       'rolled-back' - при записи была пойманная ошибка, прежние значения возвращены и проверены, журнал снят;
+       'failed'      - ошибка, и вернуть прежние значения полностью не удалось: журнал остаётся;
+       'blocked'     - уже есть журнал прерванного импорта: ничего не записано, журнал не тронут.
+     Если приложение будет закрыто системой посреди записи, откат выполнить некому: об этом
+     сообщит оставшийся журнал при следующем запуске (он только обнаруживает прерывание). */
   function applyImport(clean) {
+    // Нельзя начинать новый импорт поверх незавершённого: журнал не перезаписываем,
+    // а смешанные данные не считаем исходным состоянием для отката
+    if (readJournal()) {
+      return 'blocked';
+    }
     var previous = {};
+    var keys = [];
     try {
       REGISTRY.forEach(function (section) {
         previous[section.key] = localStorage.getItem(section.key);
+        if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
+          keys.push(section.key);
+        }
       });
+    } catch (e) {
+      return 'not-started';
+    }
+
+    // Признак незавершённого импорта пишем непосредственно перед первой записью данных
+    if (!writeJson(KEY_IMPORT, { startedAt: new Date().toISOString(), keys: keys })) {
+      return 'not-started';
+    }
+
+    var written = {};
+    try {
       REGISTRY.forEach(function (section) {
-        // Раздел, которого нет в файле (старая копия), не трогаем: текущие данные остаются
+        // Раздел, которого нет в файле (старая копия или пропущенный), не трогаем: текущие данные остаются
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
           localStorage.setItem(section.key, JSON.stringify(clean[section.key]));
+          written[section.key] = true;
         }
       });
-      return true;
     } catch (e) {
+      // Автоматический откат пойманной ошибки: возвращаем прежние значения тех разделов, которые уже
+      // записаны, затем проверяем, что ВСЕ разделы равны прежним
+      var restored = true;
       REGISTRY.forEach(function (section) {
         try {
-          if (!Object.prototype.hasOwnProperty.call(previous, section.key)) {
-            return;
+          if (written[section.key]) {
+            if (previous[section.key] === null) {
+              localStorage.removeItem(section.key);
+            } else {
+              localStorage.setItem(section.key, previous[section.key]);
+            }
           }
-          if (previous[section.key] === null) {
-            localStorage.removeItem(section.key);
-          } else {
-            localStorage.setItem(section.key, previous[section.key]);
+          if (localStorage.getItem(section.key) !== previous[section.key]) {
+            restored = false;
           }
         } catch (e2) {
-          /* ничего больше сделать нельзя */
+          restored = false;
         }
       });
-      return false;
+      if (!restored) {
+        return 'failed';
+      }
+      try {
+        localStorage.removeItem(KEY_IMPORT);
+      } catch (e3) {
+        /* журнал останется: при следующем запуске приложение предложит проверить данные */
+      }
+      return 'rolled-back';
     }
+
+    // Успех: журнал снимаем в последнюю очередь
+    try {
+      localStorage.removeItem(KEY_IMPORT);
+    } catch (e4) {
+      /* журнал останется: при следующем запуске будет лишнее предупреждение, данные при этом целы */
+    }
+    return 'ok';
+  }
+
+  /* Завершение прерванного импорта. Журнал не перезаписывается и снимается только после того, как
+     все обязательные разделы записаны и прочитаны обратно. Запись из одного и того же файла можно
+     повторять сколько угодно раз, поэтому откат не нужен (достоверного прежнего состояния нет).
+       'ok'            - записано, проверено, журнал снят;
+       'incomplete'    - в файле нет обязательного раздела: ничего не записано;
+       'failed'        - запись или проверка не удалась: журнал остаётся;
+       'journal-stuck' - данные записаны и проверены, но журнал снять не удалось;
+       'no-journal'    - журнала уже нет;
+       'journal-unreadable' - журнал прочитать не удалось: ничего не записано. */
+  function applyRecovery(clean, required) {
+    var before = readRawStrict(KEY_IMPORT);
+    if (!before.ok) {
+      return 'journal-unreadable'; // состояние журнала неизвестно: ничего не пишем
+    }
+    if (before.value === null) {
+      return 'no-journal';
+    }
+    for (var i = 0; i < required.length; i += 1) {
+      if (!Object.prototype.hasOwnProperty.call(clean, required[i])) {
+        return 'incomplete';
+      }
+    }
+    var expected = {};
+    try {
+      required.forEach(function (key) {
+        expected[key] = JSON.stringify(clean[key]);
+        localStorage.setItem(key, expected[key]);
+      });
+      required.forEach(function (key) {
+        if (localStorage.getItem(key) !== expected[key]) {
+          throw new Error('verify');
+        }
+      });
+    } catch (e) {
+      return 'failed';
+    }
+    try {
+      localStorage.removeItem(KEY_IMPORT);
+    } catch (e2) {
+      return 'journal-stuck';
+    }
+    var after = readRawStrict(KEY_IMPORT);
+    return after.ok && after.value === null ? 'ok' : 'journal-stuck';
   }
 
   function showImportError(errors) {
@@ -823,7 +1253,49 @@
     return row;
   }
 
-  function showImportConfirm(parsed) {
+  function skippedLine(item) {
+    var count = item.count === null ? 'число записей неизвестно' : item.count + ' ' + plural(item.count, 'запись', 'записи', 'записей');
+    return '«' + item.label + '»: ' + count + (item.kind === 'schema' ? ', схема новее известной' : ', раздел неизвестен');
+  }
+
+  function appendSkippedList(parent, parsed) {
+    var list = el('ul', 'err-list');
+    parsed.skipped.slice(0, 6).forEach(function (item) {
+      list.appendChild(el('li', '', skippedLine(item)));
+    });
+    if (parsed.skipped.length > 6) {
+      list.appendChild(el('li', '', 'и ещё разделов: ' + (parsed.skipped.length - 6)));
+    }
+    parent.appendChild(list);
+  }
+
+  // Файл поддерживаемого формата, но с данными, которых это приложение не понимает.
+  // Действие по умолчанию - отмена; дальше можно идти только явным нажатием.
+  function showSkippedWarning(parsed, recover) {
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('В файле есть незнакомые данные', 'Файл целый, но создан другой версией приложения.'));
+    appendSkippedList(panelEl, parsed);
+    panelEl.appendChild(el('p', 'warn-text',
+      'Эти данные не будут восстановлены и нигде не сохранятся. Если продолжить, будут восстановлены только известные разделы, ' +
+      'а текущие данные в пропущенных разделах останутся как есть. Лучше отменить и обновить приложение.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Отмена', 'btn btn-primary', closeSheet));
+    actions.appendChild(makeButton('Восстановить только известное', 'btn btn-secondary', function () {
+      if (recover) {
+        showRecoveryConfirm(parsed, recover, true);
+      } else {
+        showImportConfirm(parsed, true);
+      }
+    }));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  function showImportConfirm(parsed, skippedAccepted) {
+    if (parsed.skipped.length > 0 && !skippedAccepted) {
+      showSkippedWarning(parsed);
+      return;
+    }
     var now = summarize(readCurrentData());
     var incoming = summarize(parsed.data);
 
@@ -846,19 +1318,47 @@
       panelEl.appendChild(el('p', 'sheet-sub', 'В файле нет раздела «Растения» (копия сделана в старой версии). Ваши текущие растения останутся без изменений.'));
     }
 
+    if (parsed.skipped.length > 0) {
+      panelEl.appendChild(el('p', 'sheet-sub', 'Не будут восстановлены разделов: ' + parsed.skipped.length + ' (незнакомые данные). Текущие данные в них не меняются.'));
+    }
+
     panelEl.appendChild(el('p', 'warn-text',
       'Все текущие данные на этом iPhone будут заменены данными из файла. Отменить это нельзя. ' +
       'Если сомневаетесь, сначала сохраните копию текущих данных.'));
 
+    if (hasUserData(now) && !readJournal()) {
+      var saveStatus = el('p', 'set-status');
+      saveStatus.setAttribute('role', 'status');
+      var saveActions = el('div', 'sheet-actions');
+      saveActions.appendChild(makeButton('Сначала сохранить копию текущих данных', 'btn btn-secondary', function () {
+        exportBackup(function (text, kind) {
+          saveStatus.textContent = text;
+          saveStatus.className = 'set-status' + (kind ? ' is-' + kind : '');
+        });
+      }));
+      panelEl.appendChild(saveActions);
+      panelEl.appendChild(saveStatus);
+    }
+
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
     actions.appendChild(makeButton('Заменить', 'btn btn-danger', function () {
-      if (!applyImport(parsed.data)) {
-        showImportError(['Не удалось записать данные: в памяти браузера не хватает места или запись запрещена. Ваши прежние данные восстановлены.']);
+      var outcome = applyImport(parsed.data);
+      if (outcome !== 'ok') {
+        showImportError([
+          outcome === 'blocked' ? (isJournalUnreadable() ?
+            'Импорт не начат: не удаётся прочитать журнал прерванного импорта (безопасный режим). Данные и журнал не изменены. Перезапустите приложение.' :
+            'Импорт не начат: найдено незавершённое восстановление. Данные и журнал не изменены. Сначала завершите восстановление из файла в «Настройках».') :
+          outcome === 'not-started' ? 'Импорт не начат: не удалось сделать служебную запись (возможно, не хватает места). Ваши данные не изменены.' :
+          outcome === 'rolled-back' ? 'Не удалось записать данные: в памяти браузера не хватает места или запись запрещена. Прежние данные восстановлены.' :
+          'Не удалось записать данные и не удалось полностью вернуть прежние. Часть данных может быть новой, а часть прежней. Журнал сохранён: завершите восстановление из файла в «Настройках».'
+        ]);
+        renderBackupInfo();
         return;
       }
       try {
-        sessionStorage.setItem(FLASH_KEY, 'Данные импортированы: ' + countsText(incoming) + '.');
+        sessionStorage.setItem(FLASH_KEY, 'Данные импортированы: ' + countsText(incoming) + '.' +
+          (parsed.skipped.length > 0 ? ' Пропущено незнакомых разделов: ' + parsed.skipped.length + '.' : ''));
       } catch (e) {
         /* сообщение после перезагрузки не покажем, данные уже записаны */
       }
@@ -867,6 +1367,121 @@
     }));
     panelEl.appendChild(actions);
     openSheet();
+  }
+
+  function sectionList(keys) {
+    return keys.map(function (key) {
+      return '«' + sectionLabel(key) + '»';
+    }).join(', ');
+  }
+
+  // Новый импорт при незавершённом: ничего не записываем
+  function showImportBlocked() {
+    panelEl.textContent = '';
+    var pending = readJournal();
+    var unreadable = !!(pending && pending.unreadable);
+    panelEl.appendChild(buildSheetHeader('Импорт сейчас недоступен', unreadable ? 'Не удаётся проверить журнал импорта.' : 'Прошлое восстановление не завершено.'));
+    panelEl.appendChild(el('p', 'warn-text', unreadable ?
+      'Приложение не может прочитать журнал прерванного импорта и поэтому не знает, закончилось ли прошлое восстановление. ' +
+      'Пока это не выяснено, импорт отключён. Данные в приложении не изменены. Перезапустите приложение.' :
+      'Новый импорт поверх незавершённого мог бы окончательно перемешать данные, поэтому он отключён. ' +
+      'Данные в приложении не изменены. Сначала завершите восстановление: выберите файл полной копии, из которой шёл прерванный импорт.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Закрыть', 'btn btn-secondary', closeSheet));
+    if (!unreadable) {
+      actions.appendChild(makeButton('Завершить восстановление из файла', 'btn btn-primary', function () {
+        closeSheet();
+        fileMode = 'recover';
+        fileInput.click();
+      }));
+    }
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  function showRecoveryRejected(problems) {
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Файл не подходит для восстановления', 'Данные не изменены, предупреждение сохранено.'));
+    var list = el('ul', 'err-list');
+    problems.forEach(function (message) {
+      list.appendChild(el('li', '', message));
+    });
+    panelEl.appendChild(list);
+    panelEl.appendChild(el('p', 'sheet-sub', 'Выберите полную копию, из которой шёл прерванный импорт.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Закрыть', 'btn btn-secondary', closeSheet));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  function showRecoveryConfirm(parsed, required, skippedAccepted) {
+    if (parsed.skipped.length > 0 && !skippedAccepted) {
+      showSkippedWarning(parsed, required);
+      return;
+    }
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Завершить восстановление?', parsed.exportedAt ? 'Копия от ' + parsed.exportedAt : 'Файл проверен'));
+    panelEl.appendChild(el('p', 'sheet-sub', 'Из файла будут записаны разделы, которые затрагивал прерванный импорт: ' + sectionList(required) + '.'));
+    if (parsed.skipped.length > 0) {
+      panelEl.appendChild(el('p', 'sheet-sub', 'Не будут восстановлены разделов: ' + parsed.skipped.length + ' (незнакомые данные).'));
+    }
+    panelEl.appendChild(el('p', 'warn-text',
+      'Данные в этих разделах будут заменены данными из файла. Предупреждение исчезнет само только после того, как запись будет проверена. ' +
+      'Если запись прервётся, предупреждение останется, и восстановление можно будет повторить.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
+    actions.appendChild(makeButton('Записать и завершить', 'btn btn-danger', function () {
+      var outcome = applyRecovery(parsed.data, required);
+      if (outcome !== 'ok') {
+        renderBackupInfo();
+        showImportError([
+          outcome === 'incomplete' ? 'В файле нет всех нужных разделов. Данные не изменены, предупреждение сохранено.' :
+          outcome === 'no-journal' ? 'Незавершённого восстановления уже нет. Данные не изменены.' :
+          outcome === 'journal-unreadable' ? 'Не удаётся прочитать журнал прерванного импорта, поэтому восстановление не выполнено. Данные не изменены.' :
+          outcome === 'journal-stuck' ? 'Данные записаны и проверены, но снять предупреждение не удалось. Повторите восстановление из того же файла.' :
+          'Не удалось записать или проверить данные (возможно, не хватает места). Часть данных может быть из файла, часть прежней. Предупреждение сохранено: повторите восстановление из того же файла.'
+        ]);
+        return;
+      }
+      try {
+        sessionStorage.setItem(FLASH_KEY, 'Восстановление после прерванного импорта завершено: ' + sectionList(required) + '.');
+      } catch (e) {
+        /* сообщение после перезагрузки не покажем, данные уже записаны */
+      }
+      window.location.reload();
+    }));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  // Проверяет, что файл содержит ВСЕ разделы, которые затрагивал прерванный импорт
+  function startRecovery(parsed) {
+    var journal = readJournal();
+    if (!journal) {
+      showImportError(['Незавершённого восстановления нет. Для обычного импорта нажмите «Импортировать из файла».']);
+      return;
+    }
+    if (journal.unreadable) {
+      showImportError(['Не удаётся прочитать журнал прерванного импорта, поэтому восстановление сейчас невозможно. Данные не изменены. Перезапустите приложение.']);
+      return;
+    }
+    var required = requiredKeys(journal);
+    var problems = [];
+    required.forEach(function (key) {
+      var newer = parsed.skipped.some(function (item) {
+        return item.key === key;
+      });
+      if (newer) {
+        problems.push('Раздел «' + sectionLabel(key) + '» в файле создан более новой схемой, эту версию приложения он не восстановит.');
+      } else if (!Object.prototype.hasOwnProperty.call(parsed.data, key)) {
+        problems.push('В файле нет раздела «' + sectionLabel(key) + '», а прерванный импорт его затрагивал.');
+      }
+    });
+    if (problems.length > 0) {
+      showRecoveryRejected(problems);
+      return;
+    }
+    showRecoveryConfirm(parsed, required, false);
   }
 
   // Стабильная запись значения (ключи по алфавиту) для сравнения данных
@@ -895,7 +1510,8 @@
     });
 
     panelEl.textContent = '';
-    panelEl.appendChild(buildSheetHeader('Копия в порядке', parsed.exportedAt ? 'Копия от ' + parsed.exportedAt : 'Файл проверен'));
+    var partial = parsed.skipped.length > 0;
+    panelEl.appendChild(buildSheetHeader(partial ? 'Копия прочитана частично' : 'Копия в порядке', parsed.exportedAt ? 'Копия от ' + parsed.exportedAt : 'Файл проверен'));
 
     var rows = el('div', 'info-rows');
     rows.appendChild(infoRow('Формат', 'версия ' + parsed.format));
@@ -916,6 +1532,13 @@
     if (parsed.missing.length > 0) {
       panelEl.appendChild(el('p', 'sheet-sub', 'В файле нет раздела «Растения» (копия сделана в старой версии), он не сравнивался.'));
     }
+    if (partial) {
+      panelEl.appendChild(el('p', 'sheet-sub', 'В файле есть данные, которых это приложение не понимает (они не будут восстановлены):'));
+      appendSkippedList(panelEl, parsed);
+    } else {
+      touchMeta('lastVerifyAt'); // дата последней успешной проверки полной копии
+      renderBackupInfo();
+    }
     panelEl.appendChild(el('p', 'sheet-sub', 'Данные в приложении не изменены.'));
 
     var actions = el('div', 'sheet-actions');
@@ -924,10 +1547,49 @@
     openSheet();
   }
 
-  var verifyOnly = false; // true, если файл выбран кнопкой «Проверить копию»
+  // Проверка аварийного файла: только показывает сведения. Содержимое никуда не передаётся и не записывается.
+  function showEmergencyInfo(doc) {
+    var problems = [];
+    var entries = isObj(doc.entries) ? doc.entries : null;
+    if (doc.kind !== 'emergency' || doc.emergencyVersion !== 1 || !entries || !isObj(doc.journal) || !(doc.otherKeys === null || Array.isArray(doc.otherKeys))) {
+      problems.push('Неверная структура аварийной копии.');
+    } else if (!isObj(doc.integrity) || doc.integrity.algorithm !== 'crc32' || typeof doc.integrity.value !== 'string') {
+      problems.push('В аварийной копии нет контрольной суммы.');
+    } else if (crcHex(crc32(integrityTextOf(emergencyBody(doc.journal, doc.entries, doc.otherKeys)))) !== doc.integrity.value) {
+      problems.push('Контрольная сумма не совпадает: файл повреждён или изменён.');
+    }
+    if (problems.length > 0) {
+      showImportError(problems);
+      return;
+    }
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Аварийная копия', typeof doc.createdAt === 'string' && formatStamp(doc.createdAt) ? 'Создана ' + formatStamp(doc.createdAt) : 'Файл проверен'));
+    var rows = el('div', 'info-rows');
+    rows.appendChild(infoRow('Целостность', 'контрольная сумма совпала'));
+    rows.appendChild(infoRow('Журнал импорта', doc.journal.state === 'present' ? 'был' : doc.journal.state === 'unreadable' ? 'не удалось прочитать' : 'не было'));
+    Object.keys(entries).forEach(function (key) {
+      var entry = isObj(entries[key]) ? entries[key] : {};
+      var text = entry.state === 'absent' ? 'нет' : entry.state === 'unreadable' ? 'не прочитан' : entry.json === false ? 'не JSON' :
+        (entry.valid === false ? 'есть, не проходит проверку' : 'есть') + (isNum(entry.count) ? ', записей: ' + entry.count : '');
+      rows.appendChild(infoRow(isKnownKey(key) ? sectionLabel(key) : short(key), text));
+    });
+    panelEl.appendChild(rows);
+    panelEl.appendChild(el('p', 'warn-text', EMERGENCY_NOTE));
+    panelEl.appendChild(el('p', 'sheet-sub', 'Данные в приложении не изменены.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Закрыть', 'btn btn-secondary', closeSheet));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  var fileMode = 'import'; // что делать с выбранным файлом: 'import', 'verify' (только проверить) или 'recover' (завершить прерванный импорт)
 
   function handleFile(file) {
     if (!file) {
+      return;
+    }
+    if (fileMode === 'import' && readJournal()) {
+      showImportBlocked();
       return;
     }
     if (file.size > MAX_FILE) {
@@ -940,8 +1602,12 @@
     };
     reader.onload = function () {
       var parsed = parseBackup(String(reader.result));
-      if (parsed.ok && verifyOnly) {
+      if (parsed.emergency && fileMode === 'verify') {
+        showEmergencyInfo(parsed.emergencyDoc);
+      } else if (parsed.ok && fileMode === 'verify') {
         showVerifyResult(parsed);
+      } else if (parsed.ok && fileMode === 'recover') {
+        startRecovery(parsed);
       } else if (parsed.ok) {
         showImportConfirm(parsed);
       } else {
@@ -960,18 +1626,28 @@
   function renderBackup() {
     backupEl.textContent = '';
     backupEl.appendChild(el('p', 'card-title', 'Резервная копия'));
+    journalEl = el('div', 'set-journal');
+    backupEl.appendChild(journalEl);
     backupEl.appendChild(el('p', 'card-text', 'Все привычки, отметки, задачи, операции и имя сохраняются в один файл. Его можно сохранить в «Файлы» и позже вернуть в приложение.'));
     backupCountsEl = el('p', 'set-counts');
     backupEl.appendChild(backupCountsEl);
+    backupMetaEl = el('div', 'set-meta');
+    backupEl.appendChild(backupMetaEl);
 
     var actions = el('div', 'set-actions');
-    actions.appendChild(makeButton('Экспортировать данные', 'btn btn-primary', exportBackup));
+    actions.appendChild(makeButton('Экспортировать данные', 'btn btn-primary', function () {
+      exportBackup();
+    }));
     actions.appendChild(makeButton('Импортировать из файла', 'btn btn-secondary', function () {
-      verifyOnly = false;
+      fileMode = 'import';
+      if (readJournal()) {
+        showImportBlocked();
+        return;
+      }
       fileInput.click();
     }));
     actions.appendChild(makeButton('Проверить копию', 'btn btn-secondary', function () {
-      verifyOnly = true;
+      fileMode = 'verify';
       fileInput.click();
     }));
     backupEl.appendChild(actions);
@@ -979,7 +1655,59 @@
     backupStatusEl = el('p', 'set-status');
     backupStatusEl.setAttribute('role', 'status');
     backupEl.appendChild(backupStatusEl);
+    renderBackupInfo();
     refreshCounts();
+  }
+
+  var journalEl = null;
+  var backupMetaEl = null;
+
+  // Предупреждение о прерванном импорте, даты последней копии и проверки, напоминание
+  function renderBackupInfo() {
+    if (!journalEl || !backupMetaEl) {
+      return;
+    }
+    journalEl.textContent = '';
+    var journal = readJournal();
+    if (journal && journal.unreadable) {
+      journalEl.appendChild(el('p', 'warn-text',
+        'Не удаётся прочитать журнал прерванного импорта (ошибка чтения хранилища). Приложение не может проверить, завершилось ли прошлое восстановление, ' +
+        'поэтому включён безопасный режим: обычный импорт и сохранение копии отключены, журнал не изменяется, восстановление не выполняется. ' +
+        'Данные не менялись. Перезапустите приложение; если ошибка повторится, сохраните аварийную копию.'));
+      var uActions = el('div', 'set-actions');
+      uActions.appendChild(makeButton('Сохранить аварийную копию', 'btn btn-secondary', exportEmergency));
+      journalEl.appendChild(uActions);
+    } else if (journal) {
+      var need = requiredKeys(journal);
+      journalEl.appendChild(el('p', 'warn-text',
+        'Прошлое восстановление из файла' + (journal.startedAt ? ' (' + formatStamp(journal.startedAt) + ')' : '') + ' не было завершено. ' +
+        'Часть данных могла остаться прежней, а часть стать новой' + (journal.keys ? ' (затронуты разделы: ' + sectionList(need) + ')' : '') + '. ' +
+        'Журнал только сообщает о прерывании и ничего не восстанавливает сам. ' +
+        'Пока восстановление не завершено, обычный импорт и сохранение копии отключены: текущие данные могут быть неполными. ' +
+        'Выберите файл полной копии, из которой шёл импорт.'));
+      var jActions = el('div', 'set-actions');
+      jActions.appendChild(makeButton('Завершить восстановление из файла', 'btn btn-primary', function () {
+        fileMode = 'recover';
+        fileInput.click();
+      }));
+      jActions.appendChild(makeButton('Сохранить аварийную копию', 'btn btn-secondary', exportEmergency));
+      journalEl.appendChild(jActions);
+      journalEl.appendChild(el('p', 'card-text', 'Если файла копии нет, можно сохранить аварийную копию. ' + EMERGENCY_NOTE));
+    }
+
+    backupMetaEl.textContent = '';
+    var meta = readMeta();
+    var rows = el('div', 'info-rows');
+    rows.appendChild(infoRow('Последний экспорт', meta.lastExportAt ? formatStamp(meta.lastExportAt) : 'ещё не создавался'));
+    rows.appendChild(infoRow('Проверка копии', meta.lastVerifyAt ? formatStamp(meta.lastVerifyAt) : 'ещё не выполнялась'));
+    backupMetaEl.appendChild(rows);
+    if (hasUserData(summarize(readCurrentData()))) {
+      var age = meta.lastExportAt ? (Date.now() - Date.parse(meta.lastExportAt)) / 86400000 : Infinity;
+      if (age > REMIND_DAYS) {
+        backupMetaEl.appendChild(el('p', 'card-text',
+          meta.lastExportAt ? 'Копия не создавалась больше ' + REMIND_DAYS + ' дней. Рекомендуем сохранить свежую.' : 'Рекомендуем сохранить первую копию: так данные не пропадут вместе с памятью Safari.'));
+      }
+    }
   }
 
   /* ---------- Информация ---------- */
