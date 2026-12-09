@@ -408,6 +408,166 @@
     return data;
   }
 
+  /* ---------- Проверка исходных данных перед экспортом ----------
+     Обычная копия строится из «очищенных» данных (readCurrentData): повреждённые записи, неизвестные поля и значения,
+     которые не прошли проверку, в неё не попадают. Контрольная сумма считается уже по очищенному, поэтому полноту
+     исходных данных она не доказывает. Поэтому перед экспортом сырое значение каждого раздела сравнивается с очищенным.
+     Только читает хранилище и ничего не пишет. Результат по разделу:
+       kind: 'ok' (данные целы) | 'empty' (пустой список) | 'absent' (ключа нет) - экспорт возможен;
+             'unreadable' (ошибка чтения) | 'bad-json' | 'wrong-type' | 'altered' | 'unverifiable' - экспорт отказан.
+     Нет значения у необязательного поля (старые записи) потерей не считается: модули подставляют то же запасное значение. */
+
+  function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  // found: { dropped, duplicates, unknown: {поле: true}, replaced: {поле: true} }
+  function compareValue(raw, clean, name, found) {
+    if (raw === undefined) {
+      return; // значения нет: подставлено запасное, ничего не потеряно
+    }
+    if (Array.isArray(raw) && Array.isArray(clean)) {
+      compareList(raw, clean, found);
+    } else if (isObj(raw) && isObj(clean)) {
+      compareObject(raw, clean, found);
+    } else if (raw !== clean) {
+      found.replaced[name] = true; // значение заменено или изменено при нормализации
+    }
+  }
+
+  function compareObject(raw, clean, found) {
+    Object.keys(raw).forEach(function (key) {
+      if (raw[key] === undefined) {
+        return;
+      }
+      if (!hasOwn(clean, key)) {
+        found.unknown[key] = true; // поле, которого нет в очищенной записи, при экспорте исчезло бы
+      } else {
+        compareValue(raw[key], clean[key], key, found);
+      }
+    });
+  }
+
+  // Очистка сохраняет порядок и только удаляет записи, поэтому идём по двум спискам одновременно
+  function compareList(raw, clean, found) {
+    var seen = Object.create(null);
+    var j = 0;
+    raw.forEach(function (item) {
+      var id = isObj(item) ? item.id : undefined;
+      var hasId = typeof id === 'string' && id !== '';
+      if (hasId && seen[id]) {
+        found.duplicates += 1;
+        return;
+      }
+      if (hasId) {
+        seen[id] = true;
+      }
+      var kept = clean[j];
+      if (hasId && isObj(kept) && kept.id === id) {
+        compareObject(item, kept, found);
+        j += 1;
+      } else {
+        found.dropped += 1;
+      }
+    });
+    if (j !== clean.length) {
+      found.dropped += 1; // очищенный список содержит то, чего нет в исходном: сравнение недостоверно
+    }
+  }
+
+  function fieldList(map) {
+    var names = Object.keys(map);
+    return names.slice(0, 3).map(function (n) { return '«' + short(n) + '»'; }).join(', ') + (names.length > 3 ? ' и ещё ' + (names.length - 3) : '');
+  }
+
+  function inspectSection(section) {
+    var out = { key: section.key, label: section.label, kind: 'ok', reasons: [] };
+    var state = readRawStrict(section.key);
+    if (!state.ok) {
+      out.kind = 'unreadable';
+      out.reasons.push('не удалось прочитать данные из памяти браузера');
+      return out;
+    }
+    if (state.value === null) {
+      out.kind = 'absent';
+      return out;
+    }
+    var parsed;
+    try {
+      parsed = JSON.parse(state.value);
+    } catch (e) {
+      out.kind = 'bad-json';
+      out.reasons.push('данные повреждены и не читаются');
+      return out;
+    }
+    var wantList = section.key !== KEY_PROFILE;
+    if (wantList ? !Array.isArray(parsed) : !isObj(parsed)) {
+      out.kind = 'wrong-type';
+      out.reasons.push('неверный тип данных (ожидался ' + (wantList ? 'список' : 'набор полей') + ')');
+      return out;
+    }
+    var found = { dropped: 0, duplicates: 0, unknown: {}, replaced: {} };
+    try {
+      var clean = section.check(parsed, { errors: [] });
+      if (wantList) {
+        compareList(parsed, clean, found);
+      } else {
+        compareObject(parsed, clean, found);
+      }
+    } catch (e2) {
+      out.kind = 'unverifiable';
+      out.reasons.push('не удалось полностью проверить данные');
+      return out;
+    }
+    if (found.dropped > 0) {
+      out.reasons.push('записей, не прошедших проверку: ' + found.dropped);
+    }
+    if (found.duplicates > 0) {
+      out.reasons.push('повторяющихся идентификаторов: ' + found.duplicates);
+    }
+    if (Object.keys(found.unknown).length > 0) {
+      out.reasons.push('неизвестные поля: ' + fieldList(found.unknown));
+    }
+    if (Object.keys(found.replaced).length > 0) {
+      out.reasons.push('значения изменились бы при проверке: ' + fieldList(found.replaced));
+    }
+    if (out.reasons.length > 0) {
+      out.kind = 'altered';
+    } else if (wantList && parsed.length === 0) {
+      out.kind = 'empty';
+    }
+    return out;
+  }
+
+  function isProblemKind(kind) {
+    return kind !== 'ok' && kind !== 'empty' && kind !== 'absent';
+  }
+
+  // Разделы, которые нельзя выгрузить без потери информации (пустой список - всё в порядке)
+  function dataProblems() {
+    var problems = [];
+    REGISTRY.forEach(function (section) {
+      var result;
+      try {
+        result = inspectSection(section);
+      } catch (e) {
+        result = { key: section.key, label: section.label, kind: 'unverifiable', reasons: ['не удалось полностью проверить данные'] };
+      }
+      if (isProblemKind(result.kind)) {
+        problems.push(result);
+      }
+    });
+    return problems;
+  }
+
+  function problemsSentence(problems) {
+    var parts = problems.map(function (p) {
+      return '«' + p.label + '» (' + p.reasons.join('; ') + ')';
+    });
+    return (problems.length === 1 ? 'В разделе ' : 'В разделах ') + parts.join(', ') +
+      ' обнаружены данные, которые приложение не может полностью проверить.';
+  }
+
   function summarize(data) {
     var habits = data[KEY_HABITS] || [];
     var marks = 0;
@@ -788,8 +948,11 @@
       app: EMERGENCY_APP,
       kind: 'emergency',
       emergencyVersion: 1,
-      status: summary.state === 'unreadable' ? 'journal-unreadable' : 'incomplete-import-possible',
-      warning: 'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения MODO, обычный импорт её не принимает.',
+      // Без журнала копия создаётся из-за данных, которые не удалось проверить: прежняя формулировка про импорт была бы неверной
+      status: summary.state === 'unreadable' ? 'journal-unreadable' : (summary.state === 'present' ? 'incomplete-import-possible' : 'data-problems'),
+      warning: summary.state === 'absent' ?
+        'Аварийная копия: часть данных повреждена или не прошла проверку, поэтому обычная копия не создавалась. Это не резервная копия приложения MODO, обычный импорт её не принимает.' :
+        'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения MODO, обычный импорт её не принимает.',
       appVersion: APP_VERSION,
       createdAt: new Date().toISOString(),
       journal: body.journal,
@@ -813,8 +976,9 @@
 
   function exportEmergency() {
     var say = setBackupStatus;
-    if (!readJournal()) {
-      say('Аварийная копия доступна только при незавершённом импорте.', 'error');
+    // Доступна при журнале прерванного импорта (в том числе нечитаемом) или при данных, которые не удаётся проверить
+    if (!readJournal() && dataProblems().length === 0) {
+      say('Аварийная копия доступна только при незавершённом импорте или при данных, которые не удаётся полностью проверить.', 'error');
       return;
     }
     var json;
@@ -871,6 +1035,14 @@
       say(pending.unreadable ?
         'Сохранение копии отключено: не удаётся прочитать журнал прерванного импорта, поэтому нельзя быть уверенным, что данные целы. Можно сохранить аварийную копию.' :
         'Сохранение копии отключено: прошлое восстановление не завершено, текущие данные могут быть неполными. Сначала завершите восстановление из файла.', 'error');
+      return;
+    }
+    // Если какой-то раздел нельзя выгрузить без потери информации, обычную копию не создаём:
+    // файл не формируется, дата экспорта не пишется, данные не меняются
+    var problems = dataProblems();
+    if (problems.length > 0) {
+      say('Резервная копия не создана. ' + problemsSentence(problems) + ' Исходные данные не изменены. Можно сохранить аварийную копию.', 'error');
+      renderBackupInfo();
       return;
     }
     var name = 'my-life-backup-' + dateKey(new Date()) + '.json';
@@ -1693,6 +1865,21 @@
       jActions.appendChild(makeButton('Сохранить аварийную копию', 'btn btn-secondary', exportEmergency));
       journalEl.appendChild(jActions);
       journalEl.appendChild(el('p', 'card-text', 'Если файла копии нет, можно сохранить аварийную копию. ' + EMERGENCY_NOTE));
+    } else {
+      // Журнала нет, но часть данных нельзя выгрузить без потери информации: обычная копия отключена, аварийная доступна
+      var problems = dataProblems();
+      if (problems.length > 0) {
+        journalEl.appendChild(el('p', 'warn-text',
+          'Обнаружены данные, которые приложение не может полностью проверить. Пока это так, обычная резервная копия не создаётся: ' +
+          'иначе получился бы неполный файл, выглядящий исправным. Исходные данные не изменены.'));
+        problems.forEach(function (p) {
+          journalEl.appendChild(el('p', 'card-text', p.label + ': ' + p.reasons.join('; ') + '.'));
+        });
+        var pActions = el('div', 'set-actions');
+        pActions.appendChild(makeButton('Сохранить аварийную копию', 'btn btn-secondary', exportEmergency));
+        journalEl.appendChild(pActions);
+        journalEl.appendChild(el('p', 'card-text', 'Аварийная копия сохраняет данные как есть, без исправлений. ' + EMERGENCY_NOTE));
+      }
     }
 
     backupMetaEl.textContent = '';
