@@ -53,6 +53,7 @@
     return;
   }
 
+  var guard = { active: false, problem: '', count: 0, unlocked: false };
   var ops = load();
   var filter = 'all';
   var shown = PAGE_SIZE;
@@ -153,48 +154,127 @@
 
   /* ---------- Хранение ---------- */
 
-  function load() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        return [];
-      }
-      var data = JSON.parse(raw);
-      if (!Array.isArray(data)) {
-        return [];
-      }
-      var result = [];
-      data.forEach(function (item) {
-        if (!item || typeof item.id !== 'string') {
-          return;
-        }
-        if (item.type !== 'income' && item.type !== 'expense') {
-          return;
-        }
-        if (typeof item.amount !== 'number' || item.amount % 1 !== 0 || !(item.amount > 0) || item.amount > MAX_KOP) {
-          return;
-        }
-        var createdAt = typeof item.createdAt === 'number' ? item.createdAt : 0;
-        var date = isValidKey(item.date) ? item.date : dateKey(createdAt ? new Date(createdAt) : new Date());
-        result.push({
-          id: item.id,
-          type: item.type,
-          amount: item.amount,
-          category: typeof item.category === 'string' && item.category ? item.category : 'Прочее',
-          date: date,
-          notes: typeof item.notes === 'string' ? item.notes : '',
-          createdAt: createdAt
-        });
-      });
-      return result;
-    } catch (e) {
-      return [];
+  function normalize(item) {
+    if (!item || typeof item.id !== 'string') {
+      return null;
     }
+    if (item.type !== 'income' && item.type !== 'expense') {
+      return null;
+    }
+    if (typeof item.amount !== 'number' || item.amount % 1 !== 0 || !(item.amount > 0) || item.amount > MAX_KOP) {
+      return null;
+    }
+    var createdAt = typeof item.createdAt === 'number' ? item.createdAt : 0;
+    var date = isValidKey(item.date) ? item.date : dateKey(createdAt ? new Date(createdAt) : new Date());
+    return {
+      id: item.id,
+      type: item.type,
+      amount: item.amount,
+      category: typeof item.category === 'string' && item.category ? item.category : 'Прочее',
+      date: date,
+      notes: typeof item.notes === 'string' ? item.notes : '',
+      createdAt: createdAt
+    };
+  }
+
+  /* ---------- Защита данных при чтении ---------- */
+
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  // Строгое сравнение прочитанной записи с её нормализованным видом.
+  // Отсутствие необязательных полей (список optional) допустимо, любое другое отличие считается потерей.
+  function sameData(raw, norm, optional) {
+    if (raw === norm) {
+      return true;
+    }
+    var key;
+    if (Array.isArray(raw)) {
+      if (!Array.isArray(norm) || raw.length !== norm.length) {
+        return false;
+      }
+      for (var i = 0; i < raw.length; i++) {
+        if (!sameData(raw[i], norm[i], optional)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (raw && norm && typeof raw === 'object' && typeof norm === 'object' && !Array.isArray(norm)) {
+      for (key in raw) {
+        if (hasOwn(raw, key) && (!hasOwn(norm, key) || !sameData(raw[key], norm[key], optional))) {
+          return false;
+        }
+      }
+      for (key in norm) {
+        if (hasOwn(norm, key) && !hasOwn(raw, key) && optional.indexOf(key) === -1) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Читает хранилище, ничего в нём не меняя. problem: '' (всё прочитано полностью), 'read', 'json', 'type', 'records'.
+  function readStored() {
+    var raw = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      return { list: [], problem: 'read', count: 0 };
+    }
+    if (raw === null || raw === '') {
+      return { list: [], problem: '', count: 0 };
+    }
+    var data;
+    try {
+      data = JSON.parse(raw);
+    } catch (e2) {
+      return { list: [], problem: 'json', count: 0 };
+    }
+    if (!Array.isArray(data)) {
+      return { list: [], problem: 'type', count: 0 };
+    }
+    var list = [];
+    var bad = 0;
+    data.forEach(function (item) {
+      var norm = normalize(item);
+      if (!norm) {
+        bad += 1;
+        return;
+      }
+      if (!sameData(item, norm, ['category', 'date', 'notes', 'createdAt'])) {
+        bad += 1;
+      }
+      list.push(norm);
+    });
+    return { list: list, problem: bad > 0 ? 'records' : '', count: bad };
+  }
+
+  function applyGuard(result) {
+    if (guard.unlocked) {
+      guard.active = false;
+      return;
+    }
+    guard.active = result.problem !== '';
+    guard.problem = result.problem;
+    guard.count = result.count;
+  }
+
+  function load() {
+    var result = readStored();
+    applyGuard(result);
+    return result.list;
   }
 
   // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
   // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
   function persist() {
+    if (guard.active) {
+      return false; // защита данных: запись запрещена, исходные данные не трогаем
+    }
     var text = JSON.stringify(ops);
     var previous = null;
     var hadPrevious = false;
@@ -231,6 +311,90 @@
   }
 
   var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
+
+  var GUARD_SAVE_ERROR = 'Изменение не сохранено: данные этого раздела прочитаны не полностью, поэтому запись временно запрещена, чтобы их не потерять. Сохранённые данные не изменены.';
+
+  function saveText() {
+    return guard.active ? GUARD_SAVE_ERROR : SAVE_ERROR;
+  }
+
+  function problemText() {
+    if (guard.problem === 'read') {
+      return 'Не удалось прочитать сохранённые данные из памяти браузера.';
+    }
+    if (guard.problem === 'json') {
+      return 'Сохранённые данные повреждены и не читаются.';
+    }
+    if (guard.problem === 'type') {
+      return 'Сохранённые данные имеют неожиданный формат.';
+    }
+    return 'Записей, прочитанных не полностью или не прочитанных: ' + guard.count + '.';
+  }
+
+  function goSettings() {
+    var tab = document.querySelector('.tab[data-tab="settings"]');
+    if (tab) {
+      tab.click();
+    }
+  }
+
+  function unlockGuard() {
+    guard.unlocked = true;
+    guard.active = false;
+    saveFailed = false;
+    closeSheet();
+    render();
+  }
+
+  function openUnlockConfirm() {
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Подтвердите снятие защиты'));
+    panelEl.appendChild(el('p', 'confirm-text',
+      'Защита будет снята только до закрытия или перезагрузки приложения. После этого любое изменение в этом разделе перезапишет сохранённые данные тем, что показано на экране. Непрочитанное будет потеряно, вернуть его будет нельзя.'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Назад', 'btn btn-secondary', openUnlock));
+    actions.appendChild(makeButton('Снять защиту', 'btn btn-danger', unlockGuard));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  function openUnlock() {
+    panelEl.textContent = '';
+    panelEl.appendChild(buildSheetHeader('Снять защиту?'));
+    panelEl.appendChild(el('p', 'confirm-text',
+      problemText() + ' Если снять защиту, следующее изменение заменит сохранённые данные тем, что сейчас показано на экране, а то, что не удалось прочитать, будет потеряно. Данные при этом не восстанавливаются.'));
+    panelEl.appendChild(el('p', 'confirm-text',
+      'Сначала лучше сохранить аварийную копию: Настройки, раздел «Резервная копия», кнопка «Сохранить аварийную копию».'));
+    var actions = el('div', 'sheet-actions');
+    actions.appendChild(makeButton('Открыть настройки', 'btn btn-secondary', function () {
+      closeSheet();
+      goSettings();
+    }));
+    actions.appendChild(makeButton('Продолжить', 'btn btn-danger-soft', openUnlockConfirm));
+    panelEl.appendChild(actions);
+    openSheet();
+  }
+
+  function recheck() {
+    ops = load();
+    render();
+  }
+
+  function buildGuardNote() {
+    var note = el('div', 'glass-card');
+    note.setAttribute('data-guard', 'on');
+    var title = el('p', 'card-text');
+    title.appendChild(el('strong', '', 'Данные прочитаны не полностью'));
+    note.appendChild(title);
+    note.appendChild(el('p', 'card-text', problemText() + ' Чтобы не потерять их, изменения в этом разделе пока не сохраняются. Данные в памяти браузера не изменены.'));
+    var actions = el('div', 'sheet-actions');
+    if (guard.problem === 'read') {
+      actions.appendChild(makeButton('Прочитать снова', 'btn btn-secondary', recheck));
+    }
+    actions.appendChild(makeButton('Снять защиту…', 'btn btn-secondary', openUnlock));
+    note.appendChild(actions);
+    return note;
+  }
 
   // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
   function snapshot() {
@@ -490,6 +654,10 @@
   function renderList() {
     listEl.textContent = '';
 
+    if (guard.active) {
+      listEl.appendChild(buildGuardNote());
+    }
+
     if (saveFailed) {
       var warn = el('div', 'glass-card');
       warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
@@ -715,6 +883,7 @@
       }
       if (!persist()) {
         restore(snap);
+        saveError.textContent = saveText();
         saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
         render();
         return;
