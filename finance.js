@@ -192,13 +192,53 @@
     }
   }
 
+  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
+  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
   function persist() {
+    var text = JSON.stringify(ops);
+    var previous = null;
+    var hadPrevious = false;
+    var wrote = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ops));
-      saveFailed = false;
-    } catch (e) {
-      saveFailed = true;
+      previous = localStorage.getItem(STORAGE_KEY);
+      hadPrevious = true;
+    } catch (e0) {
+      hadPrevious = false;
     }
+    try {
+      localStorage.setItem(STORAGE_KEY, text);
+      wrote = true;
+      if (localStorage.getItem(STORAGE_KEY) !== text) {
+        throw new Error('verify');
+      }
+      saveFailed = false;
+      return true;
+    } catch (e) {
+      if (wrote && hadPrevious) {
+        try {
+          if (previous === null) {
+            localStorage.removeItem(STORAGE_KEY);
+          } else {
+            localStorage.setItem(STORAGE_KEY, previous);
+          }
+        } catch (e2) {
+          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
+        }
+      }
+      saveFailed = true;
+      return false;
+    }
+  }
+
+  var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
+
+  // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
+  function snapshot() {
+    return JSON.stringify(ops);
+  }
+
+  function restore(snap) {
+    ops = JSON.parse(snap);
   }
 
   function newId() {
@@ -452,8 +492,8 @@
 
     if (saveFailed) {
       var warn = el('div', 'glass-card');
-      warn.appendChild(el('p', 'card-title', 'Данные не сохраняются'));
-      warn.appendChild(el('p', 'card-text', 'Браузер не разрешает хранить данные. Операции пропадут после закрытия приложения.'));
+      warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
+      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
       listEl.appendChild(warn);
     }
 
@@ -617,11 +657,17 @@
 
     applyType(type, op ? op.category : null);
 
+    var saveError = el('p', 'field-error', SAVE_ERROR);
+    saveError.hidden = true;
+    saveError.setAttribute('role', 'alert');
+
     amount.addEventListener('input', function () {
       amountError.hidden = true;
+      saveError.hidden = true;
     });
     date.addEventListener('input', function () {
       dateError.hidden = true;
+      saveError.hidden = true;
     });
 
     var actions = el('div', 'sheet-actions');
@@ -643,12 +689,19 @@
       if (!okDate) {
         return;
       }
+      var snap = snapshot();
       if (op) {
-        op.type = type;
-        op.amount = kop;
-        op.category = category.value;
-        op.date = date.value;
-        op.notes = notes.value.trim();
+        // после отката объекты в памяти заменяются, поэтому операцию берём по id заново
+        var current = getOp(op.id);
+        if (!current) {
+          closeSheet();
+          return;
+        }
+        current.type = type;
+        current.amount = kop;
+        current.category = category.value;
+        current.date = date.value;
+        current.notes = notes.value.trim();
       } else {
         ops.push({
           id: newId(),
@@ -660,7 +713,12 @@
           createdAt: Date.now()
         });
       }
-      persist();
+      if (!persist()) {
+        restore(snap);
+        saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
+        render();
+        return;
+      }
       render();
       closeSheet();
     });
@@ -670,6 +728,7 @@
     form.appendChild(field('Категория', category));
     form.appendChild(field('Дата', date, dateError));
     form.appendChild(field('Заметки', notes));
+    form.appendChild(saveError);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -691,10 +750,13 @@
         renderDetailActions(box, op, false);
       }));
       row.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+        var snap = snapshot();
         ops = ops.filter(function (item) {
           return item.id !== op.id;
         });
-        persist();
+        if (!persist()) {
+          restore(snap); // удаление не сохранилось: операция остаётся, сообщение покажет render()
+        }
         render();
         closeSheet();
       }));
