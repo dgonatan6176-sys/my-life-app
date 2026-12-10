@@ -102,13 +102,53 @@
     }
   }
 
+  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
+  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
   function persist() {
+    var text = JSON.stringify(habits);
+    var previous = null;
+    var hadPrevious = false;
+    var wrote = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
-      saveFailed = false;
-    } catch (e) {
-      saveFailed = true;
+      previous = localStorage.getItem(STORAGE_KEY);
+      hadPrevious = true;
+    } catch (e0) {
+      hadPrevious = false;
     }
+    try {
+      localStorage.setItem(STORAGE_KEY, text);
+      wrote = true;
+      if (localStorage.getItem(STORAGE_KEY) !== text) {
+        throw new Error('verify');
+      }
+      saveFailed = false;
+      return true;
+    } catch (e) {
+      if (wrote && hadPrevious) {
+        try {
+          if (previous === null) {
+            localStorage.removeItem(STORAGE_KEY);
+          } else {
+            localStorage.setItem(STORAGE_KEY, previous);
+          }
+        } catch (e2) {
+          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
+        }
+      }
+      saveFailed = true;
+      return false;
+    }
+  }
+
+  var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
+
+  // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
+  function snapshot() {
+    return JSON.stringify(habits);
+  }
+
+  function restore(snap) {
+    habits = JSON.parse(snap);
   }
 
   function newId() {
@@ -161,12 +201,15 @@
       return;
     }
     var key = dateKey(new Date());
+    var snap = snapshot();
     if (habit.done[key]) {
       delete habit.done[key];
     } else {
       habit.done[key] = true;
     }
-    persist();
+    if (!persist()) {
+      restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
+    }
     render();
   }
 
@@ -205,8 +248,8 @@
 
     if (saveFailed) {
       var warn = el('div', 'glass-card habit-note');
-      warn.appendChild(el('p', 'card-title', 'Данные не сохраняются'));
-      warn.appendChild(el('p', 'card-text', 'Браузер не разрешает хранить данные. Отметки пропадут после закрытия приложения.'));
+      warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
+      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
       listEl.appendChild(warn);
     }
 
@@ -273,6 +316,9 @@
 
     var error = el('p', 'field-error', 'Введите название');
     error.hidden = true;
+    var saveError = el('p', 'field-error', SAVE_ERROR);
+    saveError.hidden = true;
+    saveError.setAttribute('role', 'alert');
 
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
@@ -288,22 +334,36 @@
         input.focus();
         return;
       }
+      var snap = snapshot();
       if (habit) {
-        habit.name = name;
+        // после отката объекты в памяти заменяются, поэтому привычку берём по id заново
+        var current = getHabit(habit.id);
+        if (!current) {
+          closeSheet();
+          return;
+        }
+        current.name = name;
       } else {
         habits.push({ id: newId(), name: name, createdAt: Date.now(), done: {} });
       }
-      persist();
+      if (!persist()) {
+        restore(snap);
+        saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
+        render();
+        return;
+      }
       render();
       closeSheet();
     });
 
     input.addEventListener('input', function () {
       error.hidden = true;
+      saveError.hidden = true;
     });
 
     form.appendChild(input);
     form.appendChild(error);
+    form.appendChild(saveError);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -367,10 +427,13 @@
         renderMenuActions(box, habit, false);
       }));
       row.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+        var snap = snapshot();
         habits = habits.filter(function (item) {
           return item.id !== habit.id;
         });
-        persist();
+        if (!persist()) {
+          restore(snap); // удаление не сохранилось: привычка остаётся, сообщение покажет render()
+        }
         render();
         closeSheet();
       }));
