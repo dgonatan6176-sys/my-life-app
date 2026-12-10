@@ -125,13 +125,53 @@
     }
   }
 
+  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
+  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
   function persist() {
+    var text = JSON.stringify(tasks);
+    var previous = null;
+    var hadPrevious = false;
+    var wrote = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-      saveFailed = false;
-    } catch (e) {
-      saveFailed = true;
+      previous = localStorage.getItem(STORAGE_KEY);
+      hadPrevious = true;
+    } catch (e0) {
+      hadPrevious = false;
     }
+    try {
+      localStorage.setItem(STORAGE_KEY, text);
+      wrote = true;
+      if (localStorage.getItem(STORAGE_KEY) !== text) {
+        throw new Error('verify');
+      }
+      saveFailed = false;
+      return true;
+    } catch (e) {
+      if (wrote && hadPrevious) {
+        try {
+          if (previous === null) {
+            localStorage.removeItem(STORAGE_KEY);
+          } else {
+            localStorage.setItem(STORAGE_KEY, previous);
+          }
+        } catch (e2) {
+          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
+        }
+      }
+      saveFailed = true;
+      return false;
+    }
+  }
+
+  var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
+
+  // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
+  function snapshot() {
+    return JSON.stringify(tasks);
+  }
+
+  function restore(snap) {
+    tasks = JSON.parse(snap);
   }
 
   function newId() {
@@ -241,9 +281,12 @@
     if (!task) {
       return;
     }
+    var snap = snapshot();
     task.done = !task.done;
     task.doneAt = task.done ? Date.now() : 0;
-    persist();
+    if (!persist()) {
+      restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
+    }
     render();
   }
 
@@ -303,8 +346,8 @@
 
     if (saveFailed) {
       var warn = el('div', 'glass-card');
-      warn.appendChild(el('p', 'card-title', 'Данные не сохраняются'));
-      warn.appendChild(el('p', 'card-text', 'Браузер не разрешает хранить данные. Задачи пропадут после закрытия приложения.'));
+      warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
+      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
       listEl.appendChild(warn);
     }
 
@@ -378,6 +421,9 @@
 
     var error = el('p', 'field-error', 'Введите название');
     error.hidden = true;
+    var saveError = el('p', 'field-error', SAVE_ERROR);
+    saveError.hidden = true;
+    saveError.setAttribute('role', 'alert');
 
     var notes = el('textarea', 'field field-area');
     notes.maxLength = NOTES_MAX;
@@ -416,6 +462,7 @@
 
     title.addEventListener('input', function () {
       error.hidden = true;
+      saveError.hidden = true;
     });
 
     form.addEventListener('submit', function (event) {
@@ -427,11 +474,18 @@
         return;
       }
       var dueValue = isValidKey(due.value) ? due.value : '';
+      var snap = snapshot();
       if (task) {
-        task.title = name;
-        task.notes = notes.value.trim();
-        task.due = dueValue;
-        task.category = normCategory(cat.value);
+        // после отката объекты в памяти заменяются, поэтому задачу берём по id заново
+        var current = getTask(task.id);
+        if (!current) {
+          closeSheet();
+          return;
+        }
+        current.title = name;
+        current.notes = notes.value.trim();
+        current.due = dueValue;
+        current.category = normCategory(cat.value);
       } else {
         tasks.push({
           id: newId(),
@@ -444,13 +498,19 @@
           createdAt: Date.now()
         });
       }
-      persist();
+      if (!persist()) {
+        restore(snap);
+        saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
+        render();
+        return;
+      }
       render();
       closeSheet();
     });
 
     form.appendChild(title);
     form.appendChild(error);
+    form.appendChild(saveError);
     form.appendChild(notes);
     form.appendChild(dueLabelEl);
     form.appendChild(dueRow);
@@ -475,10 +535,13 @@
         renderDetailActions(box, task, false);
       }));
       confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+        var snap = snapshot();
         tasks = tasks.filter(function (item) {
           return item.id !== task.id;
         });
-        persist();
+        if (!persist()) {
+          restore(snap); // удаление не сохранилось: задача остаётся, сообщение покажет render()
+        }
         render();
         closeSheet();
       }));
