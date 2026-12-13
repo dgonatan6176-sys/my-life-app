@@ -530,7 +530,14 @@
       return;
     }
 
+    var today = dateKey(new Date());
+    var lastGroup;
     items.forEach(function (task) {
+      var group = task.done ? 'Выполненные' : !task.due ? 'Без срока' :
+        task.due < today ? 'Просрочено' : task.due === today ? 'Сегодня' :
+        task.due === addDays(today, 1) ? 'Завтра' : 'Позже';
+      if (lastGroup !== group) listEl.appendChild(el('h2', 'day-group', group));
+      lastGroup = group;
       listEl.appendChild(buildRow(task));
     });
   }

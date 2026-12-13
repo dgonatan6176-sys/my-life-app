@@ -402,8 +402,15 @@
       openMenu(habit.id);
     });
 
-    row.appendChild(check);
+    var symbol = el('span', 'habit-symbol');
+    var path = /вод|пить/i.test(habit.name) ? 'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z' :
+      /чит|чтен|книг/i.test(habit.name) ? 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21' :
+      /сон|спать/i.test(habit.name) ? 'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z' :
+      'M2 12H7L10 4L14 20L17 12H22';
+    symbol.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
+    row.appendChild(symbol);
     row.appendChild(info);
+    row.appendChild(check);
     row.appendChild(more);
     return row;
   }
@@ -431,9 +438,34 @@
     }
 
     var todayKey = dateKey(new Date());
+    var count = habits.filter(function (h) { return h.done[todayKey]; }).length;
+    var summary = el('div', 'glass-card day-summary');
+    var ring = el('div', 'day-ring', count + ' из ' + habits.length);
+    ring.style.setProperty('--pct', 100 * count / habits.length + '%');
+    summary.appendChild(ring);
+    var caption = el('div', 'day-caption');
+    caption.appendChild(el('h2', 'card-title', 'Сегодня'));
+    caption.appendChild(el('p', 'card-text', 'Выполнено привычек'));
+    summary.appendChild(caption);
+    listEl.appendChild(summary);
     habits.forEach(function (habit) {
       listEl.appendChild(buildRow(habit, todayKey));
     });
+    var week = el('div', 'glass-card habit-week');
+    var date = new Date();
+    date.setHours(12,0,0,0);
+    date.setDate(date.getDate() - (date.getDay()+6)%7);
+    ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(function (label) {
+      var key = dateKey(date);
+      var total = habits.filter(function (h) { return h.done[key]; }).length;
+      var cell = el('div', 'week-cell' + (key === todayKey ? ' current' : '') + (total ? ' marked' : ''));
+      cell.appendChild(el('span','',label));
+      cell.appendChild(el('strong','',date.getDate()));
+      cell.setAttribute('aria-label', date.toLocaleDateString('ru-RU') + ', выполнено: ' + total);
+      week.appendChild(cell);
+      date.setDate(date.getDate()+1);
+    });
+    listEl.appendChild(week);
   }
 
   /* ---------- Окно (шторка) ---------- */

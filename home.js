@@ -176,6 +176,10 @@
     card.body.appendChild(main);
 
     var track = el('span', 'progress');
+    if (total <= 10) {
+      track.classList.add('segmented');
+      track.style.setProperty('--part', (100 / total) + '%');
+    }
     track.setAttribute('role', 'progressbar');
     track.setAttribute('aria-label', 'Выполнено привычек сегодня');
     track.setAttribute('aria-valuemin', '0');
@@ -264,12 +268,14 @@
     var now = new Date();
     var income = 0;
     var expense = 0;
+    var days = {};
     var count = 0;
 
     ops.forEach(function (op) {
       if (op.date.slice(0, 7) !== prefix) {
         return;
       }
+      days[op.date] = (days[op.date] || 0) + (op.type === 'income' ? op.amount : -op.amount);
       count += 1;
       if (op.type === 'income') {
         income += op.amount;
@@ -283,6 +289,18 @@
     var balanceText = (balance < 0 ? '−' : '') + formatMoney(balance);
     card.body.appendChild(el('span', 'home-big home-balance' + (balance < 0 ? ' is-negative' : '') + (balanceText.length > 13 ? ' is-long' : ''), balanceText));
 
+    if (count) {
+      var sums = [0];
+      Object.keys(days).sort().forEach(function (day) { sums.push(sums[sums.length-1] + days[day]); });
+      var min = Math.min.apply(null, sums);
+      var range = Math.max.apply(null, sums) - min || 1;
+      var points = sums.map(function (value, i) {
+        return (2 + 96 * i / (sums.length-1)) + ',' + (29 - 26 * (value-min)/range);
+      });
+      var trend = el('span','balance-trend');
+      trend.innerHTML = '<svg viewBox="0 0 100 32" role="img" aria-label="Баланс по дням операций"><polyline points="' + points.join(' ') + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+      card.body.appendChild(trend);
+    }
     var pair = el('span', 'fin-pair');
     [['Доходы', income, 'income'], ['Расходы', expense, 'expense']].forEach(function (item) {
       var stat = el('span', 'fin-stat');

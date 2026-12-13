@@ -20,16 +20,16 @@
 
   // Цвета категорий расходов для диаграммы
   var CATEGORY_COLORS = {
-    'Продукты': '#0a84ff',
-    'Транспорт': '#5e5ce6',
-    'Жильё': '#30b0c7',
-    'Кафе и рестораны': '#ff9f0a',
-    'Здоровье': '#34c759',
-    'Покупки': '#bf5af2',
-    'Развлечения': '#ff6482',
-    'Прочее': '#8e8e93'
+    'Продукты': '#494540',
+    'Транспорт': '#938d87',
+    'Жильё': '#cdc6bf',
+    'Кафе и рестораны': '#68635e',
+    'Здоровье': '#b0a9a2',
+    'Покупки': '#302f2e',
+    'Развлечения': '#817b76',
+    'Прочее': '#ddd8d3'
   };
-  var FALLBACK_COLOR = '#8e8e93';
+  var FALLBACK_COLOR = '#aaa39d';
 
   var FILTERS = [
     { id: 'all', label: 'Все' },
@@ -440,8 +440,22 @@
 
   /* ---------- Расчёты ---------- */
 
+  var chosenMonth = null;
+  function monthDate() { return chosenMonth || new Date(); }
+  function monthButton(step) {
+    var button = makeButton(step < 0 ? '‹' : '›', 'month-step', function () {
+      var date = monthDate();
+      chosenMonth = new Date(date.getFullYear(), date.getMonth() + step, 1, 12);
+      if (dateKey(chosenMonth).slice(0,7) === dateKey(new Date()).slice(0,7)) chosenMonth = null;
+      render();
+      summaryEl.querySelectorAll('.month-step')[step < 0 ? 0 : 1].focus({preventScroll:true});
+    });
+    button.setAttribute('aria-label', step < 0 ? 'Предыдущий месяц' : 'Следующий месяц');
+    return button;
+  }
+
   function calcStats() {
-    var monthPrefix = dateKey(new Date()).slice(0, 7);
+    var monthPrefix = dateKey(monthDate()).slice(0, 7);
     var stats = { balance: 0, income: 0, expense: 0, byCategory: {} };
     ops.forEach(function (op) {
       stats.balance += op.type === 'income' ? op.amount : -op.amount;
@@ -459,7 +473,7 @@
   }
 
   function monthTitle() {
-    var now = new Date();
+    var now = monthDate();
     return MONTHS[now.getMonth()] + ' ' + now.getFullYear();
   }
 
@@ -481,7 +495,13 @@
     var balance = el('p', 'fin-balance' + (balanceText.length > 13 ? ' is-long' : '') + (stats.balance < 0 ? ' is-negative' : ''), balanceText);
     summaryEl.appendChild(balance);
 
-    summaryEl.appendChild(el('p', 'fin-label fin-month', monthTitle()));
+    var month = el('div', 'fin-month');
+    month.appendChild(monthButton(-1));
+    var title = el('strong', '', monthTitle());
+    title.setAttribute('aria-live', 'polite');
+    month.appendChild(title);
+    month.appendChild(monthButton(1));
+    summaryEl.appendChild(month);
     var pair = el('div', 'fin-pair');
     pair.appendChild(buildStat('Доходы', stats.income, 'income'));
     pair.appendChild(buildStat('Расходы', stats.expense, 'expense'));
