@@ -1,13 +1,7 @@
 (function () {
   'use strict';
 
-  // Главная ничего не хранит сама: она каждый раз читает данные из хранилищ других модулей.
-  var KEY_HABITS = 'mylife.habits.v1';
-  var KEY_PLANNER = 'mylife.planner.v1';
-  var KEY_FINANCE = 'mylife.finance.v1';
-  var KEY_PROFILE = 'mylife.profile.v1';
-
-  var MAX_KOP = 99999999999;
+  // Главная ничего не хранит и сама хранилище не читает: данные приходят из слоя доступа ModoData (только view(), только чтение).
   var NBSP = ' ';
   var UPCOMING_DAYS = 7;
   var MAX_ROWS = 3;
@@ -35,14 +29,6 @@
 
   function dateKey(date) {
     return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
-  }
-
-  function isValidKey(value) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      return false;
-    }
-    var p = value.split('-');
-    return dateKey(new Date(+p[0], +p[1] - 1, +p[2])) === value;
   }
 
   function addDays(key, delta) {
@@ -96,80 +82,17 @@
     return many;
   }
 
-  /* ---------- Чтение данных других модулей (только чтение) ---------- */
+  /* ---------- Чтение данных других разделов (только чтение, через слой ModoData) ---------- */
 
-  function readJson(key) {
-    try {
-      var raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function readHabits() {
-    var data = readJson(KEY_HABITS);
-    if (!Array.isArray(data)) {
-      return [];
-    }
-    return data
-      .filter(function (item) {
-        return item && typeof item.id === 'string' && typeof item.name === 'string';
-      })
-      .map(function (item) {
-        return { id: item.id, name: item.name, done: item.done && typeof item.done === 'object' ? item.done : {} };
-      });
-  }
-
-  function readTasks() {
-    var data = readJson(KEY_PLANNER);
-    if (!Array.isArray(data)) {
-      return [];
-    }
-    return data
-      .filter(function (item) {
-        return item && typeof item.id === 'string' && typeof item.title === 'string';
-      })
-      .map(function (item) {
-        return {
-          id: item.id,
-          title: item.title,
-          due: isValidKey(item.due) ? item.due : '',
-          done: item.done === true,
-          createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
-        };
-      });
-  }
-
-  function readOps() {
-    var data = readJson(KEY_FINANCE);
-    if (!Array.isArray(data)) {
-      return [];
-    }
-    var result = [];
-    data.forEach(function (item) {
-      if (!item || typeof item.id !== 'string' || (item.type !== 'income' && item.type !== 'expense')) {
-        return;
-      }
-      if (typeof item.amount !== 'number' || item.amount % 1 !== 0 || !(item.amount > 0) || item.amount > MAX_KOP) {
-        return;
-      }
-      var createdAt = typeof item.createdAt === 'number' ? item.createdAt : 0;
-      result.push({
-        type: item.type,
-        amount: item.amount,
-        date: isValidKey(item.date) ? item.date : dateKey(createdAt ? new Date(createdAt) : new Date())
-      });
+  // Всегда завершается результатом: сбой чтения одного раздела не мешает остальным
+  function loadSection(name) {
+    return new Promise(function (resolve) {
+      resolve(window.ModoData.view(name));
+    }).then(function (result) {
+      return result;
+    }, function () {
+      return { status: 'read-error', items: [], value: { name: '' } };
     });
-    return result;
-  }
-
-  function readName() {
-    var profile = readJson(KEY_PROFILE);
-    if (profile && typeof profile === 'object' && typeof profile.name === 'string') {
-      return profile.name.trim();
-    }
-    return '';
   }
 
   /* ---------- Деньги ---------- */
@@ -389,12 +312,7 @@
     }
   }
 
-  function buildPlantsCard(today) {
-    var api = window.ModoPlants;
-    if (!api) {
-      return null;
-    }
-    var plants = api.read();
+  function buildPlantsFrame() {
     var card = el('div', 'glass-card home-plants');
     card.setAttribute('data-widget', 'plants');
 
@@ -410,6 +328,12 @@
       goToTab('plants');
     });
     card.appendChild(head);
+    return card;
+  }
+
+  function buildPlantsCard(today, plants) {
+    var api = window.ModoPlants;
+    var card = buildPlantsFrame();
 
     if (plants.length === 0) {
       var box = el('div', 'hpl-empty');
@@ -448,24 +372,102 @@
     return card;
   }
 
+  /* ---------- Состояния «загрузка» и «не удалось прочитать» ---------- */
+
+  function noteCard(target, title, message) {
+    var card = makeCard(target, title);
+    card.body.appendChild(el('span', 'home-caption', message));
+    return card.root;
+  }
+
+  function plantsNote(message) {
+    var card = buildPlantsFrame();
+    card.appendChild(el('div', 'home-caption', message));
+    return card;
+  }
+
+  var SECTION_LOADING = 'Загрузка…';
+  var SECTION_FAILED = 'Не удалось прочитать данные этого раздела.';
+
   /* ---------- Сборка экрана ---------- */
+
+  var renderId = 0;
+  var slots = [];
+
+  function sectionList() {
+    var list = [
+      { name: 'habits', title: 'Привычки', note: function (m) { return noteCard('habits', 'Привычки', m); },
+        build: function (r, today) { return buildHabitsCard(r.items, today); } },
+      { name: 'planner', title: 'Планер', note: function (m) { return noteCard('planner', 'Планер', m); },
+        build: function (r, today) { return buildPlannerCard(r.items, today); } },
+      { name: 'finance', title: 'Финансы', note: function (m) { return noteCard('finance', 'Финансы', m); },
+        build: function (r, today) { return buildFinanceCard(r.items, today); } }
+    ];
+    if (window.ModoPlants) {
+      list.push({ name: 'plants', title: 'Растения', note: plantsNote,
+        build: function (r, today) { return buildPlantsCard(today, r.items); } });
+    }
+    return list;
+  }
+
+  function putSlot(index, node) {
+    var old = slots[index];
+    slots[index] = node;
+    if (old && old.parentNode === cardsEl) {
+      cardsEl.replaceChild(node, old);
+    } else {
+      cardsEl.appendChild(node);
+    }
+  }
 
   function render() {
     var now = new Date();
     var today = dateKey(now);
-    var name = readName();
+    var id = renderId + 1;
+    renderId = id;
+    var sections = sectionList();
 
     dateEl.textContent = WEEKDAYS[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()];
-    titleEl.textContent = greeting(now.getHours()) + (name ? ', ' + name : '');
 
-    cardsEl.textContent = '';
-    cardsEl.appendChild(buildHabitsCard(readHabits(), today));
-    cardsEl.appendChild(buildPlannerCard(readTasks(), today));
-    cardsEl.appendChild(buildFinanceCard(readOps(), today));
-    var plantsCard = buildPlantsCard(today);
-    if (plantsCard) {
-      cardsEl.appendChild(plantsCard);
+    // При первом показе (или если набор карточек изменился) сразу показываем нейтральные карточки «Загрузка…»;
+    // при обновлении прежние карточки остаются на месте, пока не придут новые данные
+    if (slots.length !== sections.length) {
+      cardsEl.textContent = '';
+      slots = [];
+      titleEl.textContent = greeting(now.getHours());
+      sections.forEach(function (section, index) {
+        putSlot(index, section.note(SECTION_LOADING));
+      });
     }
+
+    loadSection('profile').then(function (result) {
+      if (id !== renderId) {
+        return;
+      }
+      var name = result.status !== 'read-error' && result.value && typeof result.value.name === 'string' ? result.value.name : '';
+      titleEl.textContent = greeting(now.getHours()) + (name ? ', ' + name : '');
+    });
+
+    sections.forEach(function (section, index) {
+      loadSection(section.name).then(function (result) {
+        if (id !== renderId) {
+          return;
+        }
+        var card;
+        try {
+          if (result.status === 'lossy') {
+            card = section.note('Данные прочитаны частично. Проверьте раздел.');
+          } else if (result.status === 'ok' || result.status === 'absent') {
+            card = section.build(result, today);
+          } else {
+            card = section.note(SECTION_FAILED);
+          }
+        } catch (e) {
+          card = section.note(SECTION_FAILED);
+        }
+        putSlot(index, card);
+      });
+    });
   }
 
   /* ---------- Обновление ---------- */

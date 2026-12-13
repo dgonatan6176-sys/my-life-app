@@ -1,0 +1,89 @@
+// Run from the repository root with node --test tests/stability.test.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const src = name => fs.readFileSync(name + '.js', 'utf8');
+const key = n => 'mylife.' + n + '.v1';
+const profile = key('profile'), journal = key('import'), habits = key('habits');
+const sample = { id:'h', name:'Run', createdAt:1, done:{} };
+function fixture() {
+  const state = { [profile]:JSON.stringify({name:'Anna'}), [habits]:JSON.stringify([sample]) };
+  const reads = {};
+  const c = { Blob, TextEncoder, document:{getElementById:()=>({})}, state, reads,
+    localStorage:{
+      getItem(k) {
+        reads[k] = (reads[k] || 0) + 1;
+        if (c.fail === k) throw Error('unreadable');
+        return state[k] ?? null;
+      },
+      setItem(k,v) {
+        if (c.quota === k) throw Error('quota');
+        if (k !== c.ignore) state[k] = v;
+      },
+      removeItem(k) { if (!c.keep) delete state[k]; }
+    }
+  };
+  c.window = c;
+  vm.runInNewContext(src('dal'),c);
+  // Keep the production validation and serialization, replace only browser UI and download.
+  vm.runInNewContext(src('settings').split("fileInput.addEventListener")[0] +
+    'setBackupStatus=(s,k)=>window.status=k; renderBackupInfo=()=>{}; downloadFile=s=>window.file=s;' +
+    'window.api={exportBackup,applyImport,parseBackup,dataProblems};})();', c);
+  return c;
+}
+test('single snapshot and five sections round trip',()=>{
+  const c=fixture();
+  c.api.exportBackup();
+  const p=c.api.parseBackup(c.file);
+  assert.equal(p.errors.length,0);
+  assert.equal(Object.keys(p.data).length,5);
+  for(const k in p.data) assert.equal(c.reads[k],1);
+  assert.equal(p.data[profile].name,'Anna');
+  delete c.state[profile];
+  assert.equal(c.api.applyImport(p.data),'ok');
+  assert.equal(c.state[profile],'{"name":"Anna"}');
+  assert.equal(c.api.dataProblems().length,0);
+  assert.equal(c.state[journal],undefined);
+});
+for(const section of ['profile','habits','finance','plants','planner']) {
+  test('export stops on read failure: '+section,()=>{
+    const c=fixture(); c.fail=key(section);
+    c.api.exportBackup();
+    assert.equal(c.status,'error'); assert.equal(c.file,undefined);
+  });
+}
+const incoming = { [profile]:{name:'Bob'},[habits]:[] };
+for(const fault of ['ignore','quota']) test('verified rollback: '+fault,()=>{
+  const c=fixture(),before={...c.state}; c[fault]=profile;
+  assert.equal(c.api.applyImport(incoming),'rolled-back');
+  assert.deepEqual(c.state,before);
+});
+test('no import if journal write lost',()=>{
+  const c=fixture(); c.ignore=journal;
+  assert.equal(c.api.applyImport(incoming),'not-started');
+  assert.equal(c.state[profile],'{"name":"Anna"}');
+});
+test('unfinished cleanup blocks next import',()=>{
+  const c=fixture(); c.keep=true;
+  assert.equal(c.api.applyImport(incoming),'pending');
+  assert.equal(c.api.applyImport(incoming),'blocked');
+});
+test('DAL refuses invalid data and stale writes',async()=>{
+  const c=fixture(),r=c.ModoData.repo('habits');
+  await r.read();
+  assert.equal((await r.save([{}])).reason,'invalid');
+  c.state[habits]='[]';
+  assert.equal((await r.save([sample])).reason,'conflict');
+  assert.equal(c.state[habits],'[]');
+  await r.read();
+  assert.ok((await r.save([sample])).ok);
+  assert.ok((await r.save([])).ok);
+});
+test('oversized UTF-8 backup rejected before download',()=>{
+  const c=fixture();
+  c.state[habits]=JSON.stringify(Array.from({length:14000},(_,i)=>({...sample,id:String(i),name:'Я'.repeat(190)})));
+  assert.equal(c.api.dataProblems().length,0);
+  c.api.exportBackup();
+  assert.equal(c.file,undefined); assert.equal(c.status,'error');
+});

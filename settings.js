@@ -25,7 +25,7 @@
      профиль, растения вместе с фотографиями и историей, они лежат внутри своих ключей) плюс два служебных
      ключа, журнал импорта и даты копий. Прочие ключи, даже начинающиеся с «mylife.», в файл не попадают:
      в нём только их имена (otherKeys), без значений. */
-  var REMIND_DAYS = 14; // через сколько дней без новой копии показывать напоминание
+  var REMIND_DAYS = 7; // через сколько дней без новой копии показывать напоминание
 
   var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -300,8 +300,9 @@
 
   function writeJson(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
+      var json = JSON.stringify(value);
+      localStorage.setItem(key, json);
+      return localStorage.getItem(key) === json;
     } catch (e) {
       return false;
     }
@@ -480,7 +481,7 @@
     return names.slice(0, 3).map(function (n) { return '«' + short(n) + '»'; }).join(', ') + (names.length > 3 ? ' и ещё ' + (names.length - 3) : '');
   }
 
-  function inspectSection(section) {
+  function inspectSection(section, snapshot) {
     var out = { key: section.key, label: section.label, kind: 'ok', reasons: [] };
     var state = readRawStrict(section.key);
     if (!state.ok) {
@@ -489,6 +490,7 @@
       return out;
     }
     if (state.value === null) {
+      if (snapshot) snapshot[section.key] = section.empty();
       out.kind = 'absent';
       return out;
     }
@@ -536,6 +538,7 @@
     } else if (wantList && parsed.length === 0) {
       out.kind = 'empty';
     }
+    if (snapshot && !isProblemKind(out.kind)) snapshot[section.key] = clean;
     return out;
   }
 
@@ -544,12 +547,12 @@
   }
 
   // Разделы, которые нельзя выгрузить без потери информации (пустой список - всё в порядке)
-  function dataProblems() {
+  function dataProblems(snapshot) {
     var problems = [];
     REGISTRY.forEach(function (section) {
       var result;
       try {
-        result = inspectSection(section);
+        result = inspectSection(section, snapshot);
       } catch (e) {
         result = { key: section.key, label: section.label, kind: 'unverifiable', reasons: ['не удалось полностью проверить данные'] };
       }
@@ -821,8 +824,7 @@
     return Array.isArray(value) ? value.length : 1;
   }
 
-  function buildBackup() {
-    var data = readCurrentData();
+  function buildBackup(data) {
     var sections = {};
     REGISTRY.forEach(function (section) {
       sections[section.key] = { schema: SCHEMA_VERSION, count: countOf(data[section.key]), data: data[section.key] };
@@ -1039,7 +1041,8 @@
     }
     // Если какой-то раздел нельзя выгрузить без потери информации, обычную копию не создаём:
     // файл не формируется, дата экспорта не пишется, данные не меняются
-    var problems = dataProblems();
+    var snapshot = {};
+    var problems = dataProblems(snapshot);
     if (problems.length > 0) {
       say('Резервная копия не создана. ' + problemsSentence(problems) + ' Исходные данные не изменены. Можно сохранить аварийную копию.', 'error');
       renderBackupInfo();
@@ -1047,8 +1050,12 @@
     }
     var name = 'my-life-backup-' + dateKey(new Date()) + '.json';
     try {
-      backup = buildBackup();
-      json = JSON.stringify(backup, null, 2);
+      backup = buildBackup(snapshot);
+      json = JSON.stringify(backup);
+      if (new Blob([json]).size > MAX_FILE) {
+        say('Копия превышает 5 МБ. Восстановить такой файл нельзя. Данные не изменены.', 'error');
+        return;
+      }
     } catch (e) {
       say('Не удалось подготовить файл.', 'error');
       return;
@@ -1305,13 +1312,18 @@
     }
 
     var written = {};
+    var expected = {};
     try {
       REGISTRY.forEach(function (section) {
         // Раздел, которого нет в файле (старая копия или пропущенный), не трогаем: текущие данные остаются
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
-          localStorage.setItem(section.key, JSON.stringify(clean[section.key]));
+          expected[section.key] = JSON.stringify(clean[section.key]);
           written[section.key] = true;
+          localStorage.setItem(section.key, expected[section.key]);
         }
+      });
+      keys.forEach(function (key) {
+        if (localStorage.getItem(key) !== expected[key]) throw new Error('Import verification failed');
       });
     } catch (e) {
       // Автоматический откат пойманной ошибки: возвращаем прежние значения тех разделов, которые уже
@@ -1319,7 +1331,7 @@
       var restored = true;
       REGISTRY.forEach(function (section) {
         try {
-          if (written[section.key]) {
+          if (written[section.key] && localStorage.getItem(section.key) !== previous[section.key]) {
             if (previous[section.key] === null) {
               localStorage.removeItem(section.key);
             } else {
@@ -1344,11 +1356,12 @@
       return 'rolled-back';
     }
 
-    // Успех: журнал снимаем в последнюю очередь
+    // Подтверждаем завершение только после снятия журнала.
     try {
       localStorage.removeItem(KEY_IMPORT);
+      if (localStorage.getItem(KEY_IMPORT) !== null) return "pending";
     } catch (e4) {
-      /* журнал останется: при следующем запуске будет лишнее предупреждение, данные при этом целы */
+      return "pending";
     }
     return 'ok';
   }
@@ -1521,6 +1534,7 @@
           outcome === 'blocked' ? (isJournalUnreadable() ?
             'Импорт не начат: не удаётся прочитать журнал прерванного импорта (безопасный режим). Данные и журнал не изменены. Перезапустите приложение.' :
             'Импорт не начат: найдено незавершённое восстановление. Данные и журнал не изменены. Сначала завершите восстановление из файла в «Настройках».') :
+          outcome === 'pending' ? 'Данные записаны, но завершение импорта не подтверждено. Перезапустите приложение и проверьте журнал восстановления.' :
           outcome === 'not-started' ? 'Импорт не начат: не удалось сделать служебную запись (возможно, не хватает места). Ваши данные не изменены.' :
           outcome === 'rolled-back' ? 'Не удалось записать данные: в памяти браузера не хватает места или запись запрещена. Прежние данные восстановлены.' :
           'Не удалось записать данные и не удалось полностью вернуть прежние. Часть данных может быть новой, а часть прежней. Журнал сохранён: завершите восстановление из файла в «Настройках».'
@@ -1800,7 +1814,7 @@
     backupEl.appendChild(el('p', 'card-title', 'Резервная копия'));
     journalEl = el('div', 'set-journal');
     backupEl.appendChild(journalEl);
-    backupEl.appendChild(el('p', 'card-text', 'Все привычки, отметки, задачи, операции и имя сохраняются в один файл. Его можно сохранить в «Файлы» и позже вернуть в приложение.'));
+    backupEl.appendChild(el('p', 'card-text', 'Привычки, отметки, задачи, операции, растения с фото и имя сохраняются в один файл. Его можно сохранить в «Файлы» и позже вернуть в приложение.'));
     backupCountsEl = el('p', 'set-counts');
     backupEl.appendChild(backupCountsEl);
     backupMetaEl = el('div', 'set-meta');
@@ -1890,7 +1904,7 @@
     backupMetaEl.appendChild(rows);
     if (hasUserData(summarize(readCurrentData()))) {
       var age = meta.lastExportAt ? (Date.now() - Date.parse(meta.lastExportAt)) / 86400000 : Infinity;
-      if (age > REMIND_DAYS) {
+      if (age >= REMIND_DAYS) {
         backupMetaEl.appendChild(el('p', 'card-text',
           meta.lastExportAt ? 'Копия не создавалась больше ' + REMIND_DAYS + ' дней. Рекомендуем сохранить свежую.' : 'Рекомендуем сохранить первую копию: так данные не пропадут вместе с памятью Safari.'));
       }
