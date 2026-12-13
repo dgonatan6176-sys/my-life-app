@@ -1,28 +1,8 @@
-/* MODO: слой доступа к данным (DAL), этап 2.1.
-
-   Что это. Один объект window.ModoData, который умеет читать и записывать пять разделов (привычки, планер,
-   финансы, растения, профиль) в тех же ключах и в том же формате, что и приложение сейчас.
-   На этом этапе модули приложения и настройки его ещё НЕ используют: файл только подключён и готов к работе.
-   При загрузке он ничего не читает и ничего не пишет.
-
-   Из чего состоит:
-     1. Адаптер хранилища: get/set/remove/keys над сырыми строками. Сейчас localStorage, позже IndexedDB.
-        Методы адаптера могут возвращать значение или Promise: слой работает одинаково в обоих случаях.
-     2. Сырой канал ModoData.raw: исходные строки без разбора и нормализации (для резервной копии,
-        аварийной копии, импорта и восстановления). Он не зависит от описаний разделов и репозиториев.
-     3. Описания разделов (ключ, правила нормализации) и репозитории ModoData.repo(имя):
-        read(), save(), защита от потери данных, подтверждённая запись с откатом.
-
-   Правила, которые слой не нарушает:
-     - чтение никогда ничего не пишет и не «исправляет» данные в хранилище;
-     - запись только после успешного чтения раздела и только если защита не включена;
-     - запись считается удавшейся лишь после чтения обратно и сравнения; при отказе прежнее значение возвращается;
-     - новых ключей хранилища не появляется, формат записей не меняется;
-     - старые правила нормализации в модулях и в настройках пока остаются: здесь их независимая копия. */
+/* MODO. Репозитории разделов и адаптер локального хранилища. */
 (function (root) {
   'use strict';
 
-  var VERSION = '2.1';
+  var VERSION = '2.6';
 
   var KEYS = {
     habits: 'mylife.habits.v1',
@@ -269,15 +249,17 @@
     }
     var list = [];
     var bad = 0;
+    var ids = new Set();
     value.forEach(function (item) {
       var norm = section.normalize(item);
       if (!norm) {
         bad += 1;
         return;
       }
-      if (!sameData(item, norm, section.optional, section.trim)) {
+      if (ids.has(norm.id) || !sameData(item, norm, section.optional, section.trim)) {
         bad += 1;
       }
+      ids.add(norm.id);
       list.push(norm);
     });
     return { problem: bad > 0 ? 'records' : '', count: bad, data: list };
@@ -375,6 +357,12 @@
 
   function createStore(adapter) {
     var chain = Promise.resolve();
+    var subscribers = new Set();
+    function announce(section) {
+      subscribers.forEach(function (listener) {
+        try { listener(section.name); } catch (e) { console.error(e); }
+      });
+    }
 
     // Записи выполняются строго по очереди: две записи не перемешиваются
     function enqueue(task) {
@@ -440,6 +428,7 @@
     function writeVerified(key, value, baseline) {
       var prev = { known: false, value: null };
       return getRaw(key).then(function (before) {
+        if (!before.ok) return { ok: false, reason: 'read', rolledBack: null };
         if (baseline && (!before.ok || !baseline.ok || before.value !== baseline.value)) {
           return { ok: false, reason: before.ok && baseline.ok ? 'conflict' : 'read', rolledBack: null };
         }
@@ -555,6 +544,22 @@
         // Запись раздела целиком. Результат: { ok, reason, rolledBack }
         //   reason: 'guard' | 'not-read' | 'type' | 'serialize' | 'quota' | 'verify' | 'error'
         save: function (data) {
+          var okType = section.kind === 'list' ? Array.isArray(data) : isObject(data);
+          if (!okType) {
+            return Promise.resolve({ ok: false, reason: 'type', rolledBack: null });
+          }
+          var serialized;
+          try {
+            serialized = JSON.stringify(data);
+          } catch (e) {
+            return Promise.resolve({ ok: false, reason: 'serialize', rolledBack: null });
+          }
+          if (typeof serialized !== 'string') {
+            return Promise.resolve({ ok: false, reason: 'serialize', rolledBack: null });
+          }
+          if (interpretValue(section, JSON.parse(serialized)).problem) {
+            return Promise.resolve({ ok: false, reason: 'invalid', rolledBack: null });
+          }
           return enqueue(function () {
             if (guard.active) {
               return { ok: false, reason: 'guard', rolledBack: null };
@@ -562,24 +567,11 @@
             if (!loaded) {
               return { ok: false, reason: 'not-read', rolledBack: null };
             }
-            var okType = section.kind === 'list' ? Array.isArray(data) : isObject(data);
-            if (!okType) {
-              return { ok: false, reason: 'type', rolledBack: null };
-            }
-            var serialized;
-            try {
-              serialized = JSON.stringify(data);
-            } catch (e) {
-              return { ok: false, reason: 'serialize', rolledBack: null };
-            }
-            if (typeof serialized !== 'string') {
-              return { ok: false, reason: 'serialize', rolledBack: null };
-            }
-            if (interpretValue(section, JSON.parse(serialized)).problem) {
-              return { ok: false, reason: 'invalid', rolledBack: null };
-            }
             return writeVerified(section.key, serialized, baseline).then(function (result) {
-              if (result.ok) baseline = { ok: true, value: serialized };
+              if (result.ok) {
+                baseline = { ok: true, value: serialized };
+                announce(section);
+              }
               return result;
             });
           });
@@ -605,6 +597,10 @@
 
     return {
       version: VERSION,
+      subscribe: function (listener) {
+        subscribers.add(listener);
+        return function () { subscribers.delete(listener); };
+      },
       adapter: adapter.name || 'custom',
       keys: KEYS,
       raw: raw,
@@ -623,7 +619,17 @@
     };
   }
 
-  var store = createStore(localStorageAdapter());
+  var storage = localStorageAdapter();
+  var store = createStore(storage);
+  // Импорт и аварийные копии работают с исходными строками, без нормализации.
+  store.backup = Object.freeze(storage);
+  store.failureText = function (result) {
+    if (result.reason === 'conflict') return 'Данные изменены в другом окне. Изменение не записано. Обновите страницу и повторите.';
+    if (result.reason === 'invalid') return 'Не удалось проверить записи. Исходные данные не изменены.';
+    if (result.reason === 'read' || result.reason === 'guard') return 'Раздел не удалось прочитать полностью. Сохранение заблокировано.';
+    if (result.rolledBack === false) return 'Запись не подтверждена. Проверьте данные и резервную копию перед повтором.';
+    return 'Не удалось сохранить. Проверьте свободное место и разрешение на запись.';
+  };
   store.createStore = createStore;
   store.adapters = { localStorage: localStorageAdapter };
   root.ModoData = store;

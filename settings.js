@@ -7,11 +7,19 @@
   var FORMAT_VERSION = 2; // формат, в котором приложение создаёт копию; читаются форматы 1 и 2
   var SCHEMA_VERSION = 1; // версия схемы записей каждого раздела
 
-  var KEY_HABITS = 'mylife.habits.v1';
-  var KEY_PLANNER = 'mylife.planner.v1';
-  var KEY_FINANCE = 'mylife.finance.v1';
-  var KEY_PROFILE = 'mylife.profile.v1';
-  var KEY_PLANTS = 'mylife.plants.v1';
+  var dal = window.ModoData;
+  var storage = dal.backup;
+  var profileRepo = dal.repo('profile');
+  function validSection(section, value) {
+    var entry = dal.sections.find(function (item) { return item.key === section.key; });
+    return !!entry && dal.repo(entry.name).validate(value).ok;
+  }
+
+  var KEY_HABITS = dal.keys.habits;
+  var KEY_PLANNER = dal.keys.planner;
+  var KEY_FINANCE = dal.keys.finance;
+  var KEY_PROFILE = dal.keys.profile;
+  var KEY_PLANTS = dal.keys.plants;
 
   var NAME_MAX = 40;
   var MAX_FILE = 5 * 1024 * 1024; // больше, чем помещается в память браузера для данных сайта
@@ -283,7 +291,7 @@
 
   function readRaw(key) {
     try {
-      return localStorage.getItem(key);
+      return storage.get(key);
     } catch (e) {
       return null;
     }
@@ -292,7 +300,7 @@
   // Отличает «ключа нет» (value === null) от «прочитать не удалось» (ok === false)
   function readRawStrict(key) {
     try {
-      return { ok: true, value: localStorage.getItem(key), error: '' };
+      return { ok: true, value: storage.get(key), error: '' };
     } catch (e) {
       return { ok: false, value: null, error: (e && e.name) || 'Error' };
     }
@@ -301,8 +309,8 @@
   function writeJson(key, value) {
     try {
       var json = JSON.stringify(value);
-      localStorage.setItem(key, json);
-      return localStorage.getItem(key) === json;
+      storage.set(key, json);
+      return storage.get(key) === json;
     } catch (e) {
       return false;
     }
@@ -511,6 +519,7 @@
     var found = { dropped: 0, duplicates: 0, unknown: {}, replaced: {} };
     try {
       var clean = section.check(parsed, { errors: [] });
+      if (!validSection(section, clean)) throw new Error('Invalid section');
       if (wantList) {
         compareList(parsed, clean, found);
       } else {
@@ -668,11 +677,7 @@
 
   /* ---------- Профиль ---------- */
 
-  function loadName() {
-    return readCurrentData()[KEY_PROFILE].name;
-  }
-
-  function renderProfile() {
+  async function renderProfile() {
     profileEl.textContent = '';
     profileEl.appendChild(el('p', 'card-title', 'Мой профиль'));
 
@@ -715,7 +720,7 @@
     var submit = el('button', 'btn btn-primary set-save', 'Сохранить имя');
     submit.type = 'submit';
 
-    var current = loadName();
+    var current = (await profileRepo.read()).value.name;
     input.value = current;
     showName(current);
 
@@ -724,16 +729,17 @@
       status.className = 'set-status';
     });
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var value = input.value.replace(/\s+/g, ' ').trim();
-      if (writeJson(KEY_PROFILE, { name: value })) {
+      var result = await profileRepo.save({ name: value });
+      if (result.ok) {
         input.value = value;
         showName(value);
         status.textContent = value ? 'Имя сохранено' : 'Имя удалено';
         status.className = 'set-status is-ok';
       } else {
-        status.textContent = 'Не удалось сохранить: браузер не разрешает хранить данные';
+        status.textContent = dal.failureText(result);
         status.className = 'set-status is-error';
       }
       input.blur();
@@ -921,8 +927,9 @@
   function otherAppKeys(known) {
     try {
       var names = [];
-      for (var i = 0; i < localStorage.length; i += 1) {
-        var name = localStorage.key(i);
+      var keys = storage.keys();
+      for (var i = 0; i < keys.length; i += 1) {
+        var name = keys[i];
         if (typeof name === 'string' && name.indexOf('mylife.') === 0 && known.indexOf(name) === -1) {
           names.push(name);
         }
@@ -1259,6 +1266,9 @@
         return;
       }
       clean[section.key] = section.check(rawData[section.key], ctx);
+      if (!ctx.errors.length && !validSection(section, clean[section.key])) {
+        ctx.errors.push('Раздел «' + section.label + '» не прошёл проверку.');
+      }
     });
     Object.keys(rawData).forEach(function (key) {
       if (!known[key]) {
@@ -1297,7 +1307,7 @@
     var keys = [];
     try {
       REGISTRY.forEach(function (section) {
-        previous[section.key] = localStorage.getItem(section.key);
+        previous[section.key] = storage.get(section.key);
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
           keys.push(section.key);
         }
@@ -1319,11 +1329,11 @@
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
           expected[section.key] = JSON.stringify(clean[section.key]);
           written[section.key] = true;
-          localStorage.setItem(section.key, expected[section.key]);
+          storage.set(section.key, expected[section.key]);
         }
       });
       keys.forEach(function (key) {
-        if (localStorage.getItem(key) !== expected[key]) throw new Error('Import verification failed');
+        if (storage.get(key) !== expected[key]) throw new Error('Import verification failed');
       });
     } catch (e) {
       // Автоматический откат пойманной ошибки: возвращаем прежние значения тех разделов, которые уже
@@ -1331,14 +1341,14 @@
       var restored = true;
       REGISTRY.forEach(function (section) {
         try {
-          if (written[section.key] && localStorage.getItem(section.key) !== previous[section.key]) {
+          if (written[section.key] && storage.get(section.key) !== previous[section.key]) {
             if (previous[section.key] === null) {
-              localStorage.removeItem(section.key);
+              storage.remove(section.key);
             } else {
-              localStorage.setItem(section.key, previous[section.key]);
+              storage.set(section.key, previous[section.key]);
             }
           }
-          if (localStorage.getItem(section.key) !== previous[section.key]) {
+          if (storage.get(section.key) !== previous[section.key]) {
             restored = false;
           }
         } catch (e2) {
@@ -1349,7 +1359,7 @@
         return 'failed';
       }
       try {
-        localStorage.removeItem(KEY_IMPORT);
+        storage.remove(KEY_IMPORT);
       } catch (e3) {
         /* журнал останется: при следующем запуске приложение предложит проверить данные */
       }
@@ -1358,8 +1368,8 @@
 
     // Подтверждаем завершение только после снятия журнала.
     try {
-      localStorage.removeItem(KEY_IMPORT);
-      if (localStorage.getItem(KEY_IMPORT) !== null) return "pending";
+      storage.remove(KEY_IMPORT);
+      if (storage.get(KEY_IMPORT) !== null) return "pending";
     } catch (e4) {
       return "pending";
     }
@@ -1392,10 +1402,10 @@
     try {
       required.forEach(function (key) {
         expected[key] = JSON.stringify(clean[key]);
-        localStorage.setItem(key, expected[key]);
+        storage.set(key, expected[key]);
       });
       required.forEach(function (key) {
-        if (localStorage.getItem(key) !== expected[key]) {
+        if (storage.get(key) !== expected[key]) {
           throw new Error('verify');
         }
       });
@@ -1403,7 +1413,7 @@
       return 'failed';
     }
     try {
-      localStorage.removeItem(KEY_IMPORT);
+      storage.remove(KEY_IMPORT);
     } catch (e2) {
       return 'journal-stuck';
     }

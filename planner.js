@@ -1,7 +1,9 @@
-(function () {
+(async function () {
   'use strict';
 
-  var STORAGE_KEY = 'mylife.planner.v1';
+  var repo = window.ModoData.repo('planner');
+  var guard = repo.guard;
+  var lastError = '';
   var TITLE_MAX = 80;
   var NOTES_MAX = 500;
 
@@ -28,8 +30,7 @@
     return;
   }
 
-  var guard = { active: false, problem: '', count: 0, unlocked: false };
-  var tasks = load();
+  var tasks = (await repo.read()).items;
   var filter = 'all';
   var catFilter = 'all';
   var catEl = document.createElement('div');
@@ -95,153 +96,11 @@
 
   /* ---------- Хранение ---------- */
 
-  function normalize(item) {
-    if (!(item && typeof item.id === 'string' && typeof item.title === 'string')) {
-      return null;
-    }
-    return {
-      id: item.id,
-      title: item.title,
-      notes: typeof item.notes === 'string' ? item.notes : '',
-      category: normCategory(item.category),
-      due: isValidKey(item.due) ? item.due : '',
-      done: item.done === true,
-      doneAt: typeof item.doneAt === 'number' ? item.doneAt : 0,
-      createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
-    };
-  }
-
-  /* ---------- Защита данных при чтении ---------- */
-
-  function hasOwn(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-  }
-
-  // Строгое сравнение прочитанной записи с её нормализованным видом.
-  // Отсутствие необязательных полей (список optional) допустимо, любое другое отличие считается потерей.
-  function sameData(raw, norm, optional) {
-    if (raw === norm) {
-      return true;
-    }
-    var key;
-    if (Array.isArray(raw)) {
-      if (!Array.isArray(norm) || raw.length !== norm.length) {
-        return false;
-      }
-      for (var i = 0; i < raw.length; i++) {
-        if (!sameData(raw[i], norm[i], optional)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    if (raw && norm && typeof raw === 'object' && typeof norm === 'object' && !Array.isArray(norm)) {
-      for (key in raw) {
-        if (hasOwn(raw, key) && (!hasOwn(norm, key) || !sameData(raw[key], norm[key], optional))) {
-          return false;
-        }
-      }
-      for (key in norm) {
-        if (hasOwn(norm, key) && !hasOwn(raw, key) && optional.indexOf(key) === -1) {
-          return false;
-        }
-      }
-      return true;
-    }
-    return false;
-  }
-
-  // Читает хранилище, ничего в нём не меняя. problem: '' (всё прочитано полностью), 'read', 'json', 'type', 'records'.
-  function readStored() {
-    var raw = null;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (e) {
-      return { list: [], problem: 'read', count: 0 };
-    }
-    if (raw === null || raw === '') {
-      return { list: [], problem: '', count: 0 };
-    }
-    var data;
-    try {
-      data = JSON.parse(raw);
-    } catch (e2) {
-      return { list: [], problem: 'json', count: 0 };
-    }
-    if (!Array.isArray(data)) {
-      return { list: [], problem: 'type', count: 0 };
-    }
-    var list = [];
-    var bad = 0;
-    data.forEach(function (item) {
-      var norm = normalize(item);
-      if (!norm) {
-        bad += 1;
-        return;
-      }
-      if (!sameData(item, norm, ['notes', 'category', 'due', 'done', 'doneAt', 'createdAt'])) {
-        bad += 1;
-      }
-      list.push(norm);
-    });
-    return { list: list, problem: bad > 0 ? 'records' : '', count: bad };
-  }
-
-  function applyGuard(result) {
-    if (guard.unlocked) {
-      guard.active = false;
-      return;
-    }
-    guard.active = result.problem !== '';
-    guard.problem = result.problem;
-    guard.count = result.count;
-  }
-
-  function load() {
-    var result = readStored();
-    applyGuard(result);
-    return result.list;
-  }
-
-  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
-  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
-  function persist() {
-    if (guard.active) {
-      return false; // защита данных: запись запрещена, исходные данные не трогаем
-    }
-    var text = JSON.stringify(tasks);
-    var previous = null;
-    var hadPrevious = false;
-    var wrote = false;
-    try {
-      previous = localStorage.getItem(STORAGE_KEY);
-      hadPrevious = true;
-    } catch (e0) {
-      hadPrevious = false;
-    }
-    try {
-      localStorage.setItem(STORAGE_KEY, text);
-      wrote = true;
-      if (localStorage.getItem(STORAGE_KEY) !== text) {
-        throw new Error('verify');
-      }
-      saveFailed = false;
-      return true;
-    } catch (e) {
-      if (wrote && hadPrevious) {
-        try {
-          if (previous === null) {
-            localStorage.removeItem(STORAGE_KEY);
-          } else {
-            localStorage.setItem(STORAGE_KEY, previous);
-          }
-        } catch (e2) {
-          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
-        }
-      }
-      saveFailed = true;
-      return false;
-    }
+  async function persist() {
+    var result = await repo.save(tasks);
+    saveFailed = !result.ok;
+    if (!result.ok) lastError = window.ModoData.failureText(result);
+    return result.ok;
   }
 
   var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
@@ -249,7 +108,7 @@
   var GUARD_SAVE_ERROR = 'Изменение не сохранено: данные этого раздела прочитаны не полностью, поэтому запись временно запрещена, чтобы их не потерять. Сохранённые данные не изменены.';
 
   function saveText() {
-    return guard.active ? GUARD_SAVE_ERROR : SAVE_ERROR;
+    return guard.active ? GUARD_SAVE_ERROR : (lastError || SAVE_ERROR);
   }
 
   function problemText() {
@@ -273,8 +132,7 @@
   }
 
   function unlockGuard() {
-    guard.unlocked = true;
-    guard.active = false;
+    repo.unlock();
     saveFailed = false;
     closeSheet();
     render();
@@ -309,8 +167,8 @@
     openSheet();
   }
 
-  function recheck() {
-    tasks = load();
+  async function recheck() {
+    tasks = (await repo.read()).items;
     render();
   }
 
@@ -332,11 +190,11 @@
 
   // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
   function snapshot() {
-    return JSON.stringify(tasks);
+    return repo.snapshot(tasks);
   }
 
   function restore(snap) {
-    tasks = JSON.parse(snap);
+    tasks = repo.restore(snap);
   }
 
   function newId() {
@@ -441,7 +299,7 @@
 
   /* ---------- Список ---------- */
 
-  function toggleDone(id) {
+  async function toggleDone(id) {
     var task = getTask(id);
     if (!task) {
       return;
@@ -449,7 +307,7 @@
     var snap = snapshot();
     task.done = !task.done;
     task.doneAt = task.done ? Date.now() : 0;
-    if (!persist()) {
+    if (!(await persist())) {
       restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
     }
     render();
@@ -516,7 +374,7 @@
     if (saveFailed) {
       var warn = el('div', 'glass-card');
       warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
-      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
+      warn.appendChild(el('p', 'card-text', saveText()));
       listEl.appendChild(warn);
     }
 
@@ -641,7 +499,7 @@
       saveError.hidden = true;
     });
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var name = title.value.trim();
       if (!name) {
@@ -674,7 +532,7 @@
           createdAt: Date.now()
         });
       }
-      if (!persist()) {
+      if (!(await persist())) {
         restore(snap);
         saveError.textContent = saveText();
         saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
@@ -711,12 +569,12 @@
       confirmRow.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderDetailActions(box, task, false);
       }));
-      confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+      confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
         var snap = snapshot();
         tasks = tasks.filter(function (item) {
           return item.id !== task.id;
         });
-        if (!persist()) {
+        if (!(await persist())) {
           restore(snap); // удаление не сохранилось: задача остаётся, сообщение покажет render()
         }
         render();

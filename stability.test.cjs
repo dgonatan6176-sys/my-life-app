@@ -1,4 +1,4 @@
-// Run from the repository root with node --test tests/stability.test.cjs
+// Run from the repository root with node --test stability.test.cjs
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -86,4 +86,45 @@ test('oversized UTF-8 backup rejected before download',()=>{
   assert.equal(c.api.dataProblems().length,0);
   c.api.exportBackup();
   assert.equal(c.file,undefined); assert.equal(c.status,'error');
+});
+
+test('all five sections use verified writes and report only committed changes', async()=>{
+  const c=fixture(), store=c.ModoData, events=[];
+  const stop=store.subscribe(name=>events.push(name));
+  for(const {name} of store.sections){
+    const repo=store.repo(name), before=await repo.read();
+    assert.equal((await repo.save(before.data)).ok,true,name);
+    assert.equal(JSON.stringify((await repo.view()).data),c.state[key(name)]);
+    assert.doesNotMatch(src(name==='profile'?'settings':name),/localStorage[.]/);
+  }
+  assert.equal(events.length,5);
+  c.ignore=profile;
+  assert.equal((await store.repo('profile').save({name:'Test'})).ok,false);
+  stop();
+  c.ignore=null;
+  assert.equal((await store.repo('profile').save({name:'Test'})).ok,true);
+  assert.equal(events.length,5);
+});
+test('ambiguous records and damaged profiles remain protected',async()=>{
+  const c=fixture();
+  c.state[habits]=JSON.stringify([sample,sample]);
+  c.state[profile]='{';
+  for(const name of ['habits','profile']){
+    const repo=c.ModoData.repo(name), raw=c.state[key(name)];
+    assert.equal((await repo.read()).guard.active,true);
+    assert.equal((await repo.save(name==='profile'?{name:'A'}:[])).ok,false);
+    assert.equal(c.state[key(name)],raw);
+  }
+});
+test('async adapter writes immutable snapshots in order',async()=>{
+  const c=fixture(), writes=[];
+  const repo=c.ModoData.createStore({
+    get:async k=>c.state[k], set:async(k,v)=>{writes.push(JSON.parse(v).name);c.state[k]=v}
+  }).repo('profile');
+  await repo.read();
+  const value={name:'One'}, first=repo.save(value);
+  value.name='Two';
+  const second=repo.save(value);
+  assert.ok((await first).ok && (await second).ok);
+  assert.deepEqual(writes,['One','Two']);
 });
