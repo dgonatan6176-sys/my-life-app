@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Manrope";
+  src: url("./manrope.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 580;
+  font-display: swap;
+}
 /* MODO · Ivory */
 :root {
   --bg:#f6f1eb; --text:#2c2927; --text-secondary:#68625e;
@@ -16,24 +23,24 @@
   --r-m:21px; --r-l:26px; --edge:1px solid #ffffffc9;
 }
 html,body,.app {background:var(--bg);color:var(--text)}
-body {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body {font-weight:400;font-family:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body .topbar {background:linear-gradient(var(--bg) 80%,transparent)}
-.topbar-title,.drawer-brand {color:var(--text);font-weight:700;letter-spacing:.28em}
+.topbar-title,.drawer-brand {color:var(--text);font-weight:530;letter-spacing:.28em}
 .menu-btn,.menu-btn:active {background:none;box-shadow:none;border:0}
 .screen-header {margin-bottom:18px}
-.screen-header h1,.drawer-label {font-size:clamp(26px,7.6vw,34px);letter-spacing:-.045em;color:var(--text);line-height:1.15;font-weight:750;overflow-wrap:anywhere}
+.screen-header h1,.drawer-label {font-size:clamp(26px,7.6vw,34px);letter-spacing:-.035em;color:var(--text);line-height:1.15;font-weight:580;overflow-wrap:anywhere}
 .drawer-label {text-transform:none;margin:0 0 16px}
-.drawer .drawer-item.tab {height:66px;font-weight:650;font-size:18px}
+.drawer .drawer-item.tab {height:66px;font-weight:500;font-size:18px}
 .drawer-item::after,#set-backup .set-actions .btn::after {content:'›';margin-left:auto;font-size:23px;font-weight:400}
 .home-date {text-transform:none;font-size:15px;letter-spacing:0;font-weight:500;color:var(--text-secondary)}
 #screen-home .subtitle {display:none}
 .tabbar,.sheet {background:linear-gradient(155deg,#fffcf9,#f3ece5)}
-.tab.is-active,.segment-btn.is-active {font-weight:700}
+.tab.is-active,.segment-btn.is-active {font-weight:530}
 .tabbar .tab.is-active svg {stroke-width:2.5}
 .btn-primary,.btn-primary:active,.btn-danger-soft,.icon-btn.add-btn {background:var(--grad-up);color:var(--text);box-shadow:var(--sh-up-s);border:var(--edge)}
 .btn-primary:active,.btn-secondary:active,.icon-btn.add-btn:active {box-shadow:var(--sh-in);background:var(--grad-in)}
 .btn-danger,.btn-danger:active,.progress-fill.is-complete {background:var(--grad-dark)}
-.btn-danger-soft,.field-error,.set-status.is-error,.warn-text,.err-list,.pc-hist-del,.task-due.is-overdue,.hp-label.is-overdue,.hp-item.is-overdue .hp-when,.home-balance.is-negative,.fin-balance.is-negative,.set-status.is-ok,.plant-status.is-ok,.hpl-status.is-ok {color:var(--text);font-weight:700}
+.btn-danger-soft,.field-error,.set-status.is-error,.warn-text,.err-list,.pc-hist-del,.task-due.is-overdue,.hp-label.is-overdue,.hp-item.is-overdue .hp-when,.home-balance.is-negative,.fin-balance.is-negative,.set-status.is-ok,.plant-status.is-ok,.hpl-status.is-ok {color:var(--text);font-weight:530}
 .is-income,.is-expense {--money:#423e3a}
 .fin-icon.is-income,.fin-icon.is-expense,.task-cat,.task-due.is-overdue {background:#ebe4dd;color:var(--text)}
 .segment {background:transparent;box-shadow:none;gap:7px;padding:0;height:auto}
@@ -64,7 +71,7 @@ button:focus-visible {outline:2px solid #544e49!important;outline-offset:2px}
 .hpl-status.is-ok::before,.plant-status.is-ok::before {content:'✓ '}
 .day-summary {display:flex;align-items:center;gap:18px;padding:16px}
 .day-caption {border-left:1px solid #d2c9c0;padding-left:15px}
-.day-ring {display:grid;place-items:center;flex:none;width:88px;height:88px;border-radius:50%;font-weight:700;background:radial-gradient(closest-side,#faf6f1 81%,transparent 83%),conic-gradient(#58534f var(--pct),#e4ddd6 0)}
+.day-ring {display:grid;place-items:center;flex:none;width:88px;height:88px;border-radius:50%;font-weight:530;background:radial-gradient(closest-side,#faf6f1 81%,transparent 83%),conic-gradient(#58534f var(--pct),#e4ddd6 0)}
 .habit-week {display:grid;grid-template-columns:repeat(7,1fr);padding:12px 8px}
 .week-cell {display:grid;text-align:center;gap:7px;font-size:13px;padding:9px 0;border-radius:13px}
 .week-cell strong {font-size:16px}
@@ -127,7 +134,7 @@ button:focus-visible {outline:2px solid #544e49!important;outline-offset:2px}
 
 /* Compact dashboard and accessible shapes for state changes */
 .home-card {padding-block:13px}
-.home-card .card-title,.hpl-head .card-title,.set-card>.card-title {font-weight:700}
+.home-card .card-title,.hpl-head .card-title,.set-card>.card-title {font-weight:530}
 .home-card .home-main {margin-top:5px}
 .home-card-body .home-caption {margin-top:5px}
 .home-card .hp-group {margin-top:6px}
@@ -148,9 +155,17 @@ button:focus-visible {outline:2px solid #544e49!important;outline-offset:2px}
 .hpl-item .hpl-thumb {width:100%;height:auto;aspect-ratio:1}
 .pc-day.has-water::before {background:#48433e}
 .pc-day.has-feed::after {background:#a7a098}
-.pc-hist-del.is-armed,.task-row.is-overdue .task-due,.sheet-sub.is-overdue {color:#403b37;font-weight:700}
+.pc-hist-del.is-armed,.task-row.is-overdue .task-due,.sheet-sub.is-overdue {color:#403b37;font-weight:530}
 .habit-check:not(.is-done) {border:1px solid #b2a99f}
 .habit-week {margin-bottom:12px}
 @media(min-width:366px){
   .home-card[data-go="habits"] .progress {position:absolute;width:43%;right:0;top:2px}
 }
+
+/* Gentle hierarchy across cards, sheets, and navigation */
+button,input,select,textarea {font-family:inherit}
+.card-title,.section-title,.sheet-title,.plants-title,.day-group,.pc-section {font-weight:550}
+.habit-name,.task-title,.plant-name,.profile-name,.fin-month strong,.home-empty-title,.cal-title {font-weight:520}
+.fin-balance,.home-big,.fin-stat-value,.donut-center-value,.fin-amount,.legend-sum {font-weight:540}
+.btn,.tab,.chip,.segment-btn,.field-label,.fin-label,.home-month,.hp-label,.week-cell strong {font-weight:500}
+.tab.is-active,.segment-btn.is-active,.chip.is-active {font-weight:550}
