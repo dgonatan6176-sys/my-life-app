@@ -308,16 +308,17 @@
   /* ---------- Адаптер localStorage ---------- */
 
   function localStorageAdapter() {
+    var prefix = root.ModoAccount ? 'modo.user.' + root.ModoAccount + '.' : '';
     return {
       name: 'localStorage',
       get: function (key) {
-        return root.localStorage.getItem(key);
+        return root.localStorage.getItem(prefix + key);
       },
       set: function (key, value) {
-        root.localStorage.setItem(key, value);
+        root.localStorage.setItem(prefix + key, value);
       },
       remove: function (key) {
-        root.localStorage.removeItem(key);
+        root.localStorage.removeItem(prefix + key);
       },
       keys: function () {
         var out = [];
@@ -325,7 +326,7 @@
         for (var i = 0; i < storage.length; i += 1) {
           var name = storage.key(i);
           if (typeof name === 'string') {
-            out.push(name);
+            if (name.startsWith(prefix)) out.push(name.slice(prefix.length));
           }
         }
         return out;

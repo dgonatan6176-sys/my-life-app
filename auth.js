@@ -1,0 +1,251 @@
+(async function () {
+  'use strict';
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=8","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=17","home.js?v=10","menu.js?v=2"];
+  const root=document.querySelector('#login').attachShadow({mode:'open'});
+  root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
+header{font-size:20px;letter-spacing:.28em;text-indent:.28em;font-weight:530}
+main{width:min(100%,360px);margin:auto;padding:40px 0 24px}
+.mark{display:grid;place-items:center;margin:0 auto 26px;width:78px;height:78px;border-radius:50%;background:var(--grad-up);border:var(--edge);box-shadow:var(--sh-up)}
+svg{fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+h1{text-align:center;font-weight:520;letter-spacing:-.04em;font-size:30px;margin:0 0 32px}
+label{display:block;font-size:14px;font-weight:500;margin:21px 0 9px 12px}
+input,button{line-height:normal;font:inherit;color:inherit;border:0;background:none}
+input{width:100%;height:56px;padding:0 19px;border-radius:20px;box-shadow:var(--sh-in);background:var(--grad-in);font-size:16px}
+input::placeholder{color:#79726b;opacity:1}
+input:focus{outline:1px solid #857c74}
+button{cursor:pointer;min-height:44px;font-weight:500}
+button:focus-visible{outline:2px solid var(--accent)}
+.box{position:relative}
+#secret{padding-right:55px}
+#eye{position:absolute;right:5px;top:4px;width:48px;height:48px;display:grid;place-items:center;color:var(--text-secondary)}
+#submit{margin-top:32px;width:100%;height:57px;border-radius:22px;background:var(--grad-up);box-shadow:var(--sh-up);border:var(--edge);font-size:18px;display:flex;align-items:center;justify-content:center;position:relative}
+#submit svg{position:absolute;right:20px}
+#submit:active{box-shadow:var(--sh-in);background:var(--grad-in)}
+#mode{display:block;margin:14px auto 0;color:var(--text-secondary);font-size:14px}
+footer,p{text-align:center;font-size:14px;color:var(--text-secondary);line-height:1.55}
+footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
+@media(max-height:690px){main{padding:22px 0 12px}.mark{width:58px;height:58px;margin-bottom:12px}h1{margin-bottom:18px;font-size:26px}label{margin-top:14px}#submit{margin-top:22px}}
+</style><header>MODO</header><main>
+<div class="mark"><svg width="38" height="38" viewBox="0 0 40 40"><path d="M5 18 18 6q2-2 4 0l13 12M9 15v16q0 3 3 3h16q3 0 3-3V15"/><circle cx="20" cy="21" r="3.5"/><path d="M20 25v4"/></svg></div>
+<h1 id="title">Вход в MODO</h1>
+<form novalidate autocomplete="off">
+<div id="address"><label for="mail">Электронная почта</label><input id="mail" type="email" autocomplete="username" autocapitalize="none" placeholder="name@example.com" required>
+</div><div id="pass"><label for="secret">Пароль</label><div class="box"><input id="secret" type="password" autocomplete="current-password" placeholder="Введите пароль" required><button type="button" id="eye" aria-label="Показать пароль"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3L21 21" visibility="hidden"/></svg></button></div></div>
+<div hidden id="again"><label for="confirm">Повторите пароль</label><input type="password" id="confirm" autocomplete="new-password"></div><p role="status" id="msg"></p>
+<button id="submit"><span id="action">Войти</span><svg width="21" height="21" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+<button type="button" id="mode">Забыли пароль?</button></form></main><footer>Доступ только по приглашению</footer>
+`;
+  const by=id=>root.getElementById(id);
+  const endpoint='https://npnuaogzekglcefjsksl.supabase.co/auth/v1';
+  const apikey='sb_publishable_xuIDas7X7SCz0_kah_b5pA_FU1rB1lG';
+  const key='modo.auth.v1', password=by('secret'), email=by('mail'), message=by('msg');
+  let mode='login', pending, active, timer, stopped=false;
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  if(fragment.has('access_token')||fragment.has('error')||fragment.has('error_code')){
+    history.replaceState(null,'',location.pathname);
+  }
+  async function api(path, body, token, method=body?'POST':'GET'){
+    const headers={apikey,'Content-Type':'application/json'};
+    if(token) headers.Authorization='Bearer '+token;
+    const res=await fetch(endpoint+path,{method,headers,body:body?JSON.stringify(body):undefined,
+      cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(18000)});
+    if(!res.ok) throw Object.assign(new Error('Auth'),{status:res.status});
+    return res.status===204?null:res.json();
+  }
+  function reveal(on){
+    password.type=on?'text':'password';
+    by('eye').setAttribute('aria-label',on?'Скрыть пароль':'Показать пароль');
+    by('slash').setAttribute('visibility',on?'visible':'hidden');
+  }
+  function screen(next,hint=''){
+    mode=next;
+    const change=next==='change', reset=next==='reset';
+    by('title').textContent=change?'Создайте пароль':reset?'Восстановление пароля':'Вход в MODO';
+    by('action').textContent=change?'Сохранить пароль':reset?'Отправить ссылку':'Войти';
+    by('mode').textContent=next==='login'?'Забыли пароль?':'Вернуться ко входу';
+    by('address').hidden=change;
+    by('again').hidden=!change;
+    by('pass').hidden=reset;
+    password.autocomplete=change?'new-password':'current-password';
+    password.value=by('confirm').value='';
+    reveal(false);
+    message.textContent=hint;
+  }
+  function busy(on){
+    root.querySelectorAll('input,button').forEach(el=>el.disabled=on);
+  }
+  function read(){
+    const raw=localStorage.getItem(key);
+    try{return JSON.parse(raw)}catch{return null}
+  }
+  function lock(fn){
+    return navigator.locks?navigator.locks.request(key,fn):fn();
+  }
+  function closeApp(){
+    stopped=true;
+    clearTimeout(timer);
+    document.body.replaceChildren();
+    location.reload();
+  }
+  function watch(session){
+    active=session;
+    clearTimeout(timer);
+    timer=setTimeout(check,Math.max(10000,session.until-Date.now()-60000));
+  }
+  async function check(){
+    if(stopped)return;
+    await lock(async()=>{
+      if(stopped)return;
+      const saved=read();
+      if(!saved||saved.uid!==active.uid)return closeApp();
+      if(saved.until>Date.now()+60000)return watch(saved);
+      try{
+        const fresh=await api('/token?grant_type=refresh_token',{refresh_token:saved.refresh});
+        if(stopped||read()?.refresh!==saved.refresh)return;
+        if(fresh.user?.id!==saved.uid)throw {status:401};
+        persist(fresh,fresh.user);
+      }catch(e){
+        if([400,401,403].includes(e.status)){
+          if(read()?.refresh===saved.refresh)localStorage.removeItem(key);
+          closeApp();
+        }else timer=setTimeout(check,30000);
+      }
+    });
+  }
+  function persist(tokens,user){
+    if(!user?.id||!tokens.refresh_token||!tokens.access_token)throw Error('session');
+    const session={uid:user.id,access:tokens.access_token,refresh:tokens.refresh_token,
+      until:Date.now()+1000*(Number(tokens.expires_in)||3600)};
+    localStorage.setItem(key,JSON.stringify(session));
+    watch(session);
+  }
+  async function logout(){
+    stopped=true;
+    clearTimeout(timer);
+    const saved=read();
+    document.body.textContent='Выходим…';
+    if(saved?.uid===active.uid){
+      localStorage.removeItem(key);
+      try{await api('/logout?scope=local',{},saved.access)}catch{
+        sessionStorage.setItem('modo.logoutNotice','Вы вышли на этом устройстве. Сервер не подтвердил завершение сессии.');
+      }
+    }
+    location.reload();
+  }
+  async function openApp(user){
+    Object.defineProperty(window,'ModoAccount',{value:user.id});
+    document.querySelector('#login').remove();
+    document.body.append(document.querySelector('#private-app').content.cloneNode(true));
+    document.getElementById('account-name').textContent=user.email;
+    document.getElementById('sign-out').onclick=logout;
+    window.addEventListener('storage',event=>{
+      if(event.key===key||event.key===null){
+        if(read()?.uid!==user.id)closeApp();
+        else check();
+      }
+    });
+    window.addEventListener('pageshow',e=>{if(e.persisted)closeApp()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+    window.addEventListener('online',check);
+    for(const src of modules){
+      if(stopped)return;
+      try{
+        await new Promise((resolve,reject)=>{
+          const script=document.createElement('script');
+          script.src=src;script.onload=resolve;script.onerror=reject;
+          document.body.append(script);
+        });
+      }catch{
+        document.body.textContent='Не удалось загрузить MODO. Обновите страницу.';
+        return;
+      }
+    }
+  }
+  by('eye').onclick=()=>reveal(password.type==='password');
+  by('mode').onclick=()=>{
+    pending=null;
+    if(mode==='login') screen('reset','Укажите почту, с которой вы входите в MODO.');
+    else screen('login');
+  };
+  function errorText(e){
+    if(e.status===429)return 'Слишком много попыток. Попробуйте позже.';
+    if(e.status>=500)return 'Сервис временно недоступен. Попробуйте позже.';
+    if(!e.status)return 'Проверьте подключение и доступ браузера к хранилищу.';
+    if(mode==='change')return 'Не удалось сохранить пароль. Проверьте срок действия ссылки и выберите другой пароль.';
+    if(mode==='reset')return 'Не удалось отправить письмо. Попробуйте позже.';
+    return 'Проверьте почту и пароль. Для первого входа нужна ссылка из приглашения.';
+  }
+  root.querySelector('form').onsubmit=async event=>{
+    event.preventDefault();
+    if(by('submit').disabled)return;
+    const address=email.value.trim();
+    if(mode!=='change'&&!email.validity.valid){message.textContent='Проверьте адрес электронной почты.';email.focus();return}
+    if(mode!=='reset'&&!password.value){message.textContent='Введите пароль.';password.focus();return}
+    if(mode==='change'&&password.value.length<8){message.textContent='Используйте не менее 8 символов.';return}
+    if(mode==='change'&&password.value!==by('confirm').value){message.textContent='Пароли не совпадают.';return}
+    busy(true);message.textContent='Подождите…';
+    try{
+      if(mode==='reset'){
+        await api('/recover',{email:address});
+        screen('login','Если адрес зарегистрирован, проверьте почту и папку «Спам».');
+      }else if(mode==='change'){
+        await api('/user',{password:password.value},pending,'PUT');
+        try{await api('/logout?scope=local',{},pending)}catch{}
+        pending=null;localStorage.removeItem(key);
+        screen('login','Пароль сохранён. Войдите с новым паролем.');
+      }else{
+        const data=await api('/token?grant_type=password',{email:address,password:password.value});
+        password.value='';
+        persist(data,data.user);
+        await openApp(data.user);
+      }
+    }catch(e){message.textContent=errorText(e)}
+    finally{busy(false)}
+  };
+  busy(true);
+  try{
+    if(fragment.has('error')||fragment.has('error_code')){
+      screen('login','Ссылка недействительна или истекла. Запросите новую.');
+    }else if(fragment.has('access_token')){
+      if(!['invite','recovery'].includes(fragment.get('type')))throw {status:400};
+      pending=fragment.get('access_token');
+      const user=await api('/user',null,pending);
+      email.value=user.email;
+      screen('change','Для '+user.email+' · не менее 8 символов');
+    }else{
+      const notice=sessionStorage.getItem('modo.logoutNotice');
+      sessionStorage.removeItem('modo.logoutNotice');
+      screen('login',notice||'');
+      await lock(async()=>{
+        const saved=read();
+        if(!saved?.refresh)return;
+        message.textContent='Проверяем вход…';
+        let user;
+        try{
+          if(saved.until>Date.now()+60000) {
+            user=await api('/user',null,saved.access);
+            if(user.id!==saved.uid)throw {status:401};
+            watch(saved);
+          }else{
+            const fresh=await api('/token?grant_type=refresh_token',{refresh_token:saved.refresh});
+            user=fresh.user;
+            if(user?.id!==saved.uid)throw {status:401};
+            if(read()?.refresh!==saved.refresh)return location.reload();
+            persist(fresh,user);
+          }
+        }catch(e){
+          if([400,401,403].includes(e.status)){
+            localStorage.removeItem(key);screen('login','Войдите снова.');return;
+          }
+          throw e;
+        }
+        if(read()?.uid!==user.id)return location.reload();
+        await openApp(user);
+      });
+    }
+  }catch(e){
+    screen('login',pending?'Ссылка недействительна или истекла. Запросите новую.':errorText(e));
+    pending=null;
+  }finally{busy(false)}
+})();

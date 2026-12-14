@@ -128,3 +128,17 @@ test('async adapter writes immutable snapshots in order',async()=>{
   assert.ok((await first).ok && (await second).ok);
   assert.deepEqual(writes,['One','Two']);
 });
+
+test('accounts cannot see each other or unassigned local records',async()=>{
+  const c=fixture(), dal=c.ModoData;
+  c.ModoAccount='one';
+  const first=dal.createStore(dal.adapters.localStorage()).repo('profile');
+  assert.equal((await first.read()).value.name,'');
+  assert.equal((await first.save({name:'One'})).ok,true);
+  c.ModoAccount='two';
+  const second=dal.createStore(dal.adapters.localStorage()).repo('profile');
+  assert.equal((await second.read()).value.name,'');
+  assert.equal((await second.save({name:'Two'})).ok,true);
+  assert.equal((await first.read()).value.name,'One');
+  assert.equal(JSON.parse(c.state[profile]).name,'Anna');
+});

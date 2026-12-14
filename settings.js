@@ -25,7 +25,7 @@
   var MAX_FILE = 5 * 1024 * 1024; // больше, чем помещается в память браузера для данных сайта
   var MAX_ITEMS = 50000;
   var MAX_KOP = 99999999999;
-  var FLASH_KEY = 'mylife.flash'; // только sessionStorage: короткое сообщение после импорта
+  var FLASH_KEY = 'mylife.flash.' + (window.ModoAccount || ''); // только sessionStorage: короткое сообщение после импорта
   var KEY_IMPORT = 'mylife.import.v1'; // журнал: признак незавершённого импорта (не входит в копию)
   var KEY_META = 'mylife.meta.v1'; // даты последнего экспорта и проверки копии (не входит в копию)
   var EMERGENCY_APP = 'my-life-app-emergency'; // отдельный идентификатор: обычный импорт такой файл отвергает

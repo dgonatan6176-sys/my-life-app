@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="ivory.css?v=2">
 </head>
 <body>
+  <div id="login"></div>
+  <template id="private-app">
   <div class="app">
 
     <header class="topbar">
@@ -106,6 +108,7 @@
         </header>
         <div class="glass-card set-card" id="set-profile"></div>
         <div class="glass-card set-card" id="set-backup"></div>
+        <div class="glass-card set-card"><p id="account-name" style="overflow-wrap:anywhere"></p><button type="button" class="btn btn-primary" id="sign-out">Выйти из аккаунта</button><p role="status" id="logout-status"></p></div>
         <div class="glass-card set-card" id="set-about"></div>
         <input class="visually-hidden" id="import-file" type="file" accept=".json,application/json,text/plain" tabindex="-1" aria-hidden="true">
       </section>
@@ -165,15 +168,7 @@
 
   </div>
 
-  <script src="dal.js?v=3"></script>
-  <script src="app.js?v=3"></script>
-  <script src="habits.js?v=6"></script>
-  <script src="planner.js?v=8"></script>
-  <script src="finance.js?v=8"></script>
-  <script src="plant-art.js?v=1"></script>
-  <script src="plants.js?v=3"></script>
-  <script src="settings.js?v=16"></script>
-  <script src="home.js?v=10"></script>
-  <script src="menu.js?v=2"></script>
+  </template>
+  <script src="auth.js?v=1"></script>
 </body>
 </html>
