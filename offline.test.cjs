@@ -33,14 +33,14 @@ test('shell includes every declared static dependency',async()=>{
   deps.push(...JSON.parse(auth.match(/const modules=(\[.*?\]);/)[1]),auth.match(/import\('\.\/(.*?)'\)/)[1])
   for(const name of deps)assert(w.memory.has(origin+name),name)
   assert(w.memory.has(origin+'habit-model.js?v=1'))
-  assert(w.memory.has(origin+'pilot/sync.js?v=3')&&w.memory.has(origin+'pilot/planner.mjs'))
+  assert(w.memory.has(origin+'pilot/sync.js?v=4')&&w.memory.has(origin+'pilot/planner.mjs'))
   assert(![...w.memory.keys()].some(x=>!x.startsWith(origin)||x.includes('test.')))
 })
 test('cached navigation, scripts and font survive network failure',async()=>{
   const w=worker()
   await w.install()
   w.ctx.fetch=async()=>{throw new TypeError('offline')}
-  for(const name of ['','?planner=cloud','?planner=local','?habits=local','index.html','manrope.ttf','pilot/ui.js?v=5']){
+  for(const name of ['','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=6']){
     assert.equal((await w.request(origin+name)).status,200)
   }
 })

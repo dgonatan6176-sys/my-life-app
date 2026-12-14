@@ -87,7 +87,7 @@
   // Всегда завершается результатом: сбой чтения одного раздела не мешает остальным
   function loadSection(name) {
     return new Promise(function (resolve) {
-      resolve(name==='habits' && window.ModoHabits ? window.ModoHabits.view() : name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
+      resolve(name==='finance' && window.ModoFinance ? window.ModoFinance.view() : name==='habits' && window.ModoHabits ? window.ModoHabits.view() : name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
     }).then(function (result) {
       return result;
     }, function () {
@@ -510,6 +510,7 @@
   window.addEventListener('pageshow', render);
   window.addEventListener('modo-planner-change', render);
   window.addEventListener('modo-habits-change', render);
+  window.addEventListener('modo-finance-change', render);
 
   render();
 })();

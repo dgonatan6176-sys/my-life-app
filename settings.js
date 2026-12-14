@@ -1824,7 +1824,7 @@
     backupEl.appendChild(el('p', 'card-title', 'Резервная копия'));
     journalEl = el('div', 'set-journal');
     backupEl.appendChild(journalEl);
-    backupEl.appendChild(el('p', 'card-text', 'В файл входят локальные привычки, отметки, локальные задачи, операции, растения с фото и имя. Облачные задачи и привычки в копию не входят. Импорт их не меняет.'));
+    backupEl.appendChild(el('p', 'card-text', 'В файл входят локальные привычки, отметки, локальные задачи, локальные операции, растения с фото и имя. Облачные задачи, привычки и операции в копию не входят. Импорт их не меняет.'));
     backupCountsEl = el('p', 'set-counts');
     backupEl.appendChild(backupCountsEl);
     backupMetaEl = el('div', 'set-meta');

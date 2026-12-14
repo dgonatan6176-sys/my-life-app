@@ -1,12 +1,12 @@
 'use strict'
 // Only the public application shell. Never intercept Supabase, auth callbacks or arbitrary requests.
-const VERSION='modo-shell-20261214-3'
+const VERSION='modo-shell-20261214-4'
 const root=self.registration.scope
 const assets=[
-  'auth.js?v=8','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=2',
-  'dal.js?v=4','app.js?v=3','habits.js?v=7','planner.js?v=10','finance.js?v=8',
-  'plant-art.js?v=1','plants.js?v=3','settings.js?v=19','home.js?v=12','menu.js?v=2',
-  'pilot/ui.js?v=5','pilot/sync.js?v=3','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',
+  'auth.js?v=9','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=2',
+  'dal.js?v=4','app.js?v=3','habits.js?v=7','planner.js?v=10','finance.js?v=9',
+  'plant-art.js?v=1','plants.js?v=3','settings.js?v=20','home.js?v=13','menu.js?v=2',
+  'pilot/ui.js?v=6','pilot/sync.js?v=4','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',
   'icon-192.png','icon-512.png','apple-touch-icon.png','icon-152.png','icon-167.png','favicon-32.png'
 ]
 const paths=new Set(assets.map(path=>new URL(path,root).href))
@@ -20,7 +20,7 @@ async function install(){
     const type=response.headers.get('content-type')||''
     if(url===shell){
       const html=await response.clone().text()
-      if(!html.includes('id="private-app"')||!html.includes('auth.js?v=8'))throw Error('Unexpected shell')
+      if(!html.includes('id="private-app"')||!html.includes('auth.js?v=9'))throw Error('Unexpected shell')
     }else if(type.includes('text/html'))throw Error('Unexpected login page')
     await cache.put(url,response)
   }
@@ -50,7 +50,7 @@ self.addEventListener('fetch',event=>{
     return
   }
   if(req.mode!=='navigate'||![root,shell].includes(url.origin+url.pathname))return
-  if([...url.searchParams.keys()].some(k=>!['planner','habits','v'].includes(k)))return
+  if([...url.searchParams.keys()].some(k=>!['planner','habits','finance','v'].includes(k)))return
   // Never replace an actual denial or redirect with a cached page.
   event.respondWith(fetch(req).catch(async error=>{
     const html=await (await caches.open(VERSION)).match(shell)

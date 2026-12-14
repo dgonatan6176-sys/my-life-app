@@ -1,7 +1,36 @@
 (async function () {
   'use strict';
 
-  var repo = window.ModoData.repo('finance');
+  var cloud = window.ModoFinance;
+  var repo = cloud || window.ModoData.repo('finance');
+  var highlightScope;
+  var scope = 'all', sequence = 0;
+  function scoped() { return scope==='all' ? ops : ops.filter(op=>op.scope===scope); }
+  function label(value) { return value==='shared'?'Общее':'Личное'; }
+  async function refresh() {
+    var ticket=++sequence;
+    var result=await cloud.view();
+    if(ticket===sequence){ ops=result.items; render(); }
+  }
+  async function commit(op,remove) {
+    try {
+      var result=await cloud.save(op,remove);
+      sequence++;
+      ops=result.items;
+      if(!remove && scope!=='all' && op.scope!==scope){
+        scope=op.scope;highlightScope();
+      }
+      saveFailed=false;
+      render();
+      closeSheet();
+    } catch(error) {
+      saveFailed=true;
+      lastError=error.message==='stale'?'Операция изменилась. Откройте её заново.':'Не удалось сохранить операцию на устройстве.';
+      await refresh();
+      return false;
+    }
+    return true;
+  }
   var guard = repo.guard;
   var lastError = '';
   var NOTES_MAX = 300;
@@ -307,8 +336,8 @@
 
   function calcStats() {
     var monthPrefix = dateKey(monthDate()).slice(0, 7);
-    var stats = { balance: 0, income: 0, expense: 0, byCategory: {} };
-    ops.forEach(function (op) {
+    var stats = { balance: 0, income: 0, expense: 0, byCategory: Object.create(null) };
+    scoped().forEach(function (op) {
       stats.balance += op.type === 'income' ? op.amount : -op.amount;
       if (op.date.slice(0, 7) !== monthPrefix) {
         return;
@@ -341,7 +370,7 @@
   function renderSummary(stats) {
     summaryEl.textContent = '';
 
-    summaryEl.appendChild(el('p', 'fin-label', 'Общий баланс'));
+    summaryEl.appendChild(el('p', 'fin-label', cloud?(scope==='all'?'Баланс всех доступных операций':scope==='private'?'Личный баланс':'Общий баланс'):'Общий баланс'));
     var balanceText = (stats.balance < 0 ? '−' : '') + formatMoney(stats.balance);
     var balance = el('p', 'fin-balance' + (balanceText.length > 13 ? ' is-long' : '') + (stats.balance < 0 ? ' is-negative' : ''), balanceText);
     summaryEl.appendChild(balance);
@@ -472,7 +501,7 @@
   }
 
   function visibleOps() {
-    return ops
+    return scoped()
       .filter(function (op) {
         return filter === 'all' || op.type === filter;
       })
@@ -498,7 +527,7 @@
       (op.type === 'income' ? 'Доход ' : 'Расход ') + formatMoney(op.amount) + ', ' + op.category + ', ' + formatDate(op.date)
     );
     info.appendChild(el('span', 'task-title', op.category));
-    var sub = formatDate(op.date) + (op.notes ? ' · ' + op.notes.replace(/\s+/g, ' ') : '');
+    var sub = (cloud?label(op.scope)+' · ':'') + formatDate(op.date) + (op.notes ? ' · ' + op.notes.replace(/\s+/g, ' ') : '');
     info.appendChild(el('span', 'task-due fin-sub', sub));
     info.addEventListener('click', function () {
       openDetails(op.id);
@@ -513,7 +542,7 @@
   }
 
   function emptyText() {
-    if (ops.length === 0) {
+    if (scoped().length === 0) {
       return ['Пока нет операций', 'Нажмите кнопку «плюс» вверху, чтобы добавить первую.'];
     }
     if (filter === 'income') {
@@ -728,6 +757,18 @@
       if (!okDate) {
         return;
       }
+      if(cloud){
+        if(submit.disabled)return;
+        submit.disabled=true;
+        var entry=Object.assign({},op||{scope:access.value,createdAt:Date.now()},
+          {type:type,amount:kop,category:category.value,date:date.value,notes:notes.value.trim()});
+        if(!await commit(entry,false)){
+          submit.disabled=false;
+          saveError.textContent=lastError;
+          saveError.hidden=false;
+        }
+        return;
+      }
       var snap = snapshot();
       if (op) {
         // после отката объекты в памяти заменяются, поэтому операцию берём по id заново
@@ -763,6 +804,21 @@
       closeSheet();
     });
 
+    if(cloud){
+      var access=el('select','field field-select');
+      access.setAttribute('aria-label','Доступ');
+      ['private','shared'].forEach(function(value){
+        var opt=el('option','',label(value));
+        opt.value=value;access.appendChild(opt);
+      });
+      access.value=op?op.scope:'private';
+      access.disabled=!!op;
+      form.appendChild(field('Доступ',access));
+      var hint=el('p','card-text');
+      function explain(){ hint.textContent=access.value==='shared'?'Оба участника смогут видеть, менять и удалять операцию.':'Операция видна только вам.'; }
+      access.addEventListener('change',explain);explain();
+      form.appendChild(hint);
+    }
     form.appendChild(typeSwitch);
     form.appendChild(field('Сумма, ₽', amount, amountError));
     form.appendChild(field('Категория', category));
@@ -785,11 +841,17 @@
     var row = el('div', 'sheet-actions');
 
     if (confirming) {
-      box.appendChild(el('p', 'confirm-text', 'Удалить операцию? Это действие нельзя отменить.'));
+      box.appendChild(el('p', 'confirm-text', cloud?'Переместить операцию в корзину на 7 суток?'+(op.scope==='shared'?' Она исчезнет из баланса обоих участников.':''):'Удалить операцию? Это действие нельзя отменить.'));
       row.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderDetailActions(box, op, false);
       }));
       row.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
+        if(cloud){
+          if(this.disabled)return;
+          this.disabled=true;
+          if(!await commit(op,true)){ this.disabled=false;box.appendChild(el('p','field-error',lastError)); }
+          return;
+        }
         var snap = snapshot();
         ops = ops.filter(function (item) {
           return item.id !== op.id;
@@ -826,6 +888,10 @@
     panelEl.appendChild(el('p', 'fin-detail-date', 'Дата: ' + formatDate(op.date)));
     panelEl.appendChild(el('p', 'task-notes' + (op.notes ? '' : ' is-empty'), op.notes || 'Заметок нет'));
 
+    if(cloud){
+      panelEl.appendChild(el('p','card-text',label(op.scope)));
+      panelEl.appendChild(cloud.history(op,closeSheet));
+    }
     var box = el('div', 'menu-actions');
     renderDetailActions(box, op, false);
     panelEl.appendChild(box);
@@ -835,6 +901,28 @@
 
   /* ---------- Подключение событий ---------- */
 
+  if(cloud){
+    var group=el('div','segment');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Доступ к операциям');
+    var choices=['all','private','shared'].map(function(value){
+      var b=makeButton(value==='all'?'Все':label(value),'segment-btn',function(){
+        scope=value;shown=PAGE_SIZE;highlight();render();
+      });
+      group.appendChild(b);
+      return b;
+    });
+    function highlight(){
+      choices.forEach(function(b,i){
+        var active=['all','private','shared'][i]===scope;
+        b.classList.toggle('is-active',active);
+        b.setAttribute('aria-pressed',String(active));
+      });
+    }
+    highlightScope=highlight;highlight();summaryEl.before(group);
+    window.addEventListener('modo-finance-change',refresh);
+    await refresh();
+  }
   addBtn.addEventListener('click', function () {
     openEditor(null);
   });
