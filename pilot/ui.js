@@ -31,8 +31,15 @@ export async function mount(uid,rpc) {
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
   const view=async()=>({status:'ok',items:items(await db.list())})
-  let last='',running=false,again=false,timer,delay=15000
+  let last='',running=false,again=false,timer,delay=15000,unsent=false
+  status.setAttribute('role','status')
+  const disconnected=()=>globalThis.navigator?.onLine===false
+  function showOffline(){
+    status.textContent=unsent?'Без сети · изменения на устройстве':'Без сети · сохранённые задачи'
+  }
   function notify(rows){
+    unsent=rows.some(db.pending)
+    if(disconnected())showOffline()
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict]))
     if(stamp===last)return
     last=stamp
@@ -85,6 +92,7 @@ export async function mount(uid,rpc) {
     return {ok:true,items:items(rows)}
   }
   async function sync(){
+    if(disconnected()){showOffline();return}
     if(running){again=true;return}
     running=true;clearTimeout(timer)
     try{
@@ -103,8 +111,8 @@ export async function mount(uid,rpc) {
   }
   status.textContent='Синхронизация…'
   notify(await db.list())
-  window.addEventListener('online',sync)
+  window.addEventListener('offline',showOffline)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
   const copy=value=>structuredClone(value)
-  return {guard:{active:false},view,read:view,save,snapshot:copy,restore:copy,sync}
+  return {guard:{active:false},get hasPending(){return unsent},view,read:view,save,snapshot:copy,restore:copy,sync}
 }
