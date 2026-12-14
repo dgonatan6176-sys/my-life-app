@@ -87,7 +87,7 @@
   // Всегда завершается результатом: сбой чтения одного раздела не мешает остальным
   function loadSection(name) {
     return new Promise(function (resolve) {
-      resolve(window.ModoData.view(name));
+      resolve(name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
     }).then(function (result) {
       return result;
     }, function () {
@@ -210,6 +210,7 @@
     items.slice(0, MAX_ROWS).forEach(function (task) {
       var row = el('span', 'hp-item' + (kind === 'overdue' ? ' is-overdue' : ''));
       row.appendChild(el('span', 'hp-title', task.title));
+      if(task.scope==='shared')row.appendChild(el('span','hp-when','Общее'));
       if (showWhen) {
         row.appendChild(el('span', 'hp-when', formatDue(task.due, today)));
       }
@@ -252,7 +253,10 @@
     if (upcoming.length) {
       card.body.appendChild(buildGroup('Ближайшие', 'upcoming', upcoming, today, true));
     }
-    if (!overdue.length && !todays.length && !upcoming.length) {
+    var undated = active.filter(function(t){return !t.due});
+    if (undated.length) {
+      card.body.appendChild(buildGroup('Без срока','undated',undated,today,false));
+    } else if (!overdue.length && !todays.length && !upcoming.length) {
       card.body.appendChild(emptyBlock('Срочных задач нет', 'Нет задач на сегодня и ближайшие ' + UPCOMING_DAYS + ' дней.'));
     }
 
@@ -501,6 +505,7 @@
     }
   });
   window.addEventListener('pageshow', render);
+  window.addEventListener('modo-planner-change', render);
 
   render();
 })();

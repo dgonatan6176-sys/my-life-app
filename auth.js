@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=8","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=17","home.js?v=10","menu.js?v=2"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=9","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=18","home.js?v=11","menu.js?v=2"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -153,8 +153,38 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     window.addEventListener('pageshow',e=>{if(e.persisted)closeApp()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
     window.addEventListener('online',check);
+    const plannerMode=new URLSearchParams(location.search).get('planner');
+    async function plannerRpc(action,body){
+      const session=read();
+      if(stopped||session?.uid!==user.id||!session.access)throw Error('session');
+      const headers={apikey,Authorization:'Bearer '+session.access,'Content-Type':'application/json'};
+      if(action==='read')headers.Prefer='count=exact';
+      const res=await fetch(endpoint.replace('/auth/v1','/rest/v1/rpc/modo_pilot_')+action,{
+        method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(15000)
+      });
+      if(stopped||read()?.uid!==user.id)throw Error('session');
+      const data=await res.json();
+      if(!res.ok)throw Error(res.status===401?'session':data.message||'rpc');
+      if(action==='read'){
+        const total=res.headers.get('content-range')?.split('/')[1];
+        if(!Array.isArray(data)||String(data.length)!==total)throw Error('limit');
+      }
+      return data;
+    }
     for(const src of modules){
       if(stopped)return;
+      if(src.startsWith('planner.js') && plannerMode!=='local'){
+        try{
+          const {mount}=await import('./pilot/ui.js?v=2');
+          if(stopped)return;
+          window.ModoPlanner=await mount(user.id,plannerRpc);
+        }catch{
+          document.querySelector('#tasks-list').textContent='Хранилище недоступно. Обновите страницу или откройте локальные задачи.';
+          document.querySelector('#task-add').disabled=true;
+          window.ModoPlanner={view:async()=>({status:'read-error',items:[]})};
+          continue;
+        }
+      }
       try{
         await new Promise((resolve,reject)=>{
           const script=document.createElement('script');
@@ -166,6 +196,15 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         return;
       }
     }
+    if(!stopped)window.ModoPlanner?.sync?.();
+    if(plannerMode==='local'){
+      const link=document.querySelector('#planner-switch');
+      link.href='?planner=cloud';
+      link.textContent='К облачным задачам';
+      document.querySelector('#screen-planner .subtitle').textContent='Только на этом устройстве';
+    }
+    if(plannerMode==='cloud'||plannerMode==='local'||location.hash==='#planner')
+      document.querySelector('[data-tab="planner"]').click();
   }
   by('eye').onclick=()=>reveal(password.type==='password');
   const draftKey='modo.recovery.v1';

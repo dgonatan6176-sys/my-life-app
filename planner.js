@@ -1,7 +1,8 @@
 (async function () {
   'use strict';
 
-  var repo = window.ModoData.repo('planner');
+  var cloud = window.ModoPlanner;
+  var repo = cloud || window.ModoData.repo('planner');
   var guard = repo.guard;
   var lastError = '';
   var TITLE_MAX = 80;
@@ -39,6 +40,38 @@
   catEl.setAttribute('aria-label', 'Фильтр по категориям');
   filterEl.parentNode.insertBefore(catEl, filterEl.nextSibling);
   var saveFailed = false;
+  var saving = false;
+  var scopeFilter = 'all';
+  var refreshId = 0;
+  if (cloud) {
+    var scopes = el('div', 'segment');
+    scopes.setAttribute('role','group');
+    scopes.setAttribute('aria-label','Доступ к задачам');
+    filterEl.before(scopes);
+    ['Все задачи','Личное','Общее'].forEach(function(label,i){
+      var value = ['all','private','shared'][i];
+      var btn=makeButton(label,'segment-btn',function(){
+        scopeFilter=value;
+        Array.from(scopes.children).forEach(function(b){
+          b.classList.toggle('is-active',b===btn);
+          b.setAttribute('aria-pressed',String(b===btn));
+        });
+        render();
+      });
+      btn.classList.toggle('is-active',!i);
+      btn.setAttribute('aria-pressed',String(!i));
+      scopes.appendChild(btn);
+    });
+    window.addEventListener('modo-planner-change', refreshCloud);
+  }
+  async function refreshCloud(){
+    if (!cloud || saving || !sheetEl.hidden) return;
+    var ticket=++refreshId;
+    try {
+      var result=await cloud.read();
+      if(ticket===refreshId && !saving && sheetEl.hidden){tasks=result.items;render()}
+    } catch {saveFailed=true;render()}
+  }
 
   /* ---------- Даты ---------- */
 
@@ -96,8 +129,18 @@
 
   /* ---------- Хранение ---------- */
 
-  async function persist() {
-    var result = await repo.save(tasks);
+  async function persist(task,remove) {
+    saving=true;
+    ++refreshId;
+    var result;
+    try {
+      result = cloud ? await cloud.save(task,remove) : await repo.save(tasks);
+      if(cloud && result.ok) tasks=result.items;
+    } catch(e) {
+      lastError=e.message==='stale'?'Задача изменилась на другом устройстве. Откройте её заново.':SAVE_ERROR;
+      saveFailed=true;
+      return false;
+    } finally { saving=false }
     saveFailed = !result.ok;
     if (!result.ok) lastError = window.ModoData.failureText(result);
     return result.ok;
@@ -255,6 +298,7 @@
   function visibleTasks() {
     return tasks
       .filter(function (task) {
+        if (cloud && scopeFilter!=='all' && task.scope!==scopeFilter) return false;
         if (catFilter !== 'all' && task.category !== catFilter) {
           return false;
         }
@@ -300,6 +344,7 @@
   /* ---------- Список ---------- */
 
   async function toggleDone(id) {
+    if (saving) return;
     var task = getTask(id);
     if (!task) {
       return;
@@ -307,7 +352,7 @@
     var snap = snapshot();
     task.done = !task.done;
     task.doneAt = task.done ? Date.now() : 0;
-    if (!(await persist())) {
+    if (!(await persist(task))) {
       restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
     }
     render();
@@ -338,6 +383,7 @@
     info.appendChild(el('span', 'task-title', task.title));
     var meta = el('span', 'task-meta');
     meta.appendChild(el('span', 'task-cat', task.category));
+    if(cloud)meta.appendChild(el('span','task-cat',task.scope==='shared'?'Общее':'Личное'));
     meta.appendChild(el('span', 'task-due', dueLabel(task)));
     info.appendChild(meta);
     info.addEventListener('click', function () {
@@ -410,6 +456,7 @@
   function closeSheet() {
     sheetEl.hidden = true;
     panelEl.textContent = '';
+    refreshCloud();
   }
 
   function buildSheetHeader(title, subtitle, subClass) {
@@ -487,6 +534,12 @@
       cat.appendChild(option);
     });
     cat.value = task ? task.category : DEFAULT_CATEGORY;
+    var scope = el('select','field field-select');
+    if(cloud && !task){
+      scope.setAttribute('aria-label','Доступ');
+      scope.add(new Option('Личное','private'));
+      scope.add(new Option('Общее','shared'));
+    }
 
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
@@ -501,6 +554,7 @@
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
+      if(saving)return;
       var name = title.value.trim();
       if (!name) {
         error.hidden = false;
@@ -522,6 +576,7 @@
         current.category = normCategory(cat.value);
       } else {
         tasks.push({
+          ...(cloud ? {scope:scope.value} : {}),
           id: newId(),
           title: name,
           notes: notes.value.trim(),
@@ -532,12 +587,16 @@
           createdAt: Date.now()
         });
       }
-      if (!(await persist())) {
+      if (!(await persist(task ? current : tasks[tasks.length-1]))) {
         restore(snap);
         saveError.textContent = saveText();
         saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
         render();
         return;
+      }
+      if(cloud && !task){
+        filter='all';catFilter='all';
+        if(scopeFilter!=='all' && scopeFilter!==scope.value)scopes.firstChild.click();
       }
       render();
       closeSheet();
@@ -551,6 +610,7 @@
     form.appendChild(dueRow);
     form.appendChild(catLabel);
     form.appendChild(cat);
+    if(cloud && !task)form.append(el('label','field-label','Доступ'),scope);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -564,17 +624,18 @@
     box.textContent = '';
 
     if (confirming) {
-      box.appendChild(el('p', 'confirm-text', 'Удалить задачу? Это действие нельзя отменить.'));
+      box.appendChild(el('p', 'confirm-text', cloud ? 'Переместить задачу в корзину на всех устройствах? Восстановление доступно 7 дней.' : 'Удалить задачу? Это действие нельзя отменить.'));
       var confirmRow = el('div', 'sheet-actions');
       confirmRow.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderDetailActions(box, task, false);
       }));
       confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
+        if(saving)return;
         var snap = snapshot();
         tasks = tasks.filter(function (item) {
           return item.id !== task.id;
         });
-        if (!(await persist())) {
+        if (!(await persist(task,true))) {
           restore(snap); // удаление не сохранилось: задача остаётся, сообщение покажет render()
         }
         render();
@@ -636,6 +697,7 @@
   /* ---------- Подключение событий ---------- */
 
   addBtn.addEventListener('click', function () {
+    if(saving)return;
     openEditor(null);
   });
 
