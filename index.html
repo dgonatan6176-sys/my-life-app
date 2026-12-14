@@ -35,6 +35,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>
       </button>
       <span class="topbar-title">MODO</span>
+      <span id="connection-note" role="status" hidden style="position:absolute;right:14px;font:500 12px Manrope,sans-serif;color:inherit">Без сети</span>
     </header>
 
     <main class="screens">
@@ -113,7 +114,7 @@
         </header>
         <div class="glass-card set-card" id="set-profile"></div>
         <div class="glass-card set-card" id="set-backup"></div>
-        <div class="glass-card set-card"><p id="account-name" style="overflow-wrap:anywhere"></p><button type="button" class="btn btn-primary" id="sign-out">Выйти из аккаунта</button><p role="status" id="logout-status"></p></div>
+        <div class="glass-card set-card"><p id="account-name" style="overflow-wrap:anywhere"></p><p class="card-text" id="offline-state" role="status">Проверяем доступ без интернета…</p><button type="button" class="btn btn-primary" id="sign-out">Выйти из аккаунта</button><p role="status" id="logout-status"></p></div>
         <div class="glass-card set-card" id="set-about"></div>
         <input class="visually-hidden" id="import-file" type="file" accept=".json,application/json,text/plain" tabindex="-1" aria-hidden="true">
       </section>
@@ -174,6 +175,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=5"></script>
+  <script src="auth.js?v=6"></script>
 </body>
 </html>

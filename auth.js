@@ -43,6 +43,57 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   const apikey='sb_publishable_xuIDas7X7SCz0_kah_b5pA_FU1rB1lG';
   const key='modo.auth.v1', password=by('secret'), email=by('mail'), message=by('msg');
   let mode='login', pending, active, timer, stopped=false;
+  const offlineLimit=24*60*60*1000;
+  let reconnect=false;
+  function canResume(session,now=Date.now()){
+    const age=now-session?.verifiedAt;
+    return !!(session?.uid&&session.access&&session.refresh&&Number.isFinite(session.until)&&
+      Number.isFinite(session.verifiedAt)&&age>=0&&age<offlineLimit);
+  }
+  function temporary(error){
+    return !error.status && (error.name==='TypeError'||error.name==='TimeoutError'||error.name==='NetworkError');
+  }
+  function connection(offline){
+    reconnect=offline;
+    const note=document.getElementById('connection-note');
+    if(note)note.hidden=!offline;
+  }
+  async function prepareOffline(state=document.getElementById('offline-state'),diagnostic=false){
+    let stage='Регистрация';
+    const report=e=>{
+      if(e.data?.modoInstallError)stage='Файл '+e.data.modoInstallError;
+    };
+    try{
+      if(!navigator.serviceWorker)throw Error('unsupported');
+      if(diagnostic)navigator.serviceWorker.addEventListener('message',report);
+      const registration=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+        .catch(async e=>{const old=await navigator.serviceWorker.getRegistration('./');if(!old)throw e;return old});
+      stage='Установка';
+      const worker=registration.installing||registration.waiting||registration.active;
+      if(!worker)throw Error('missing');
+      if(worker.state!=='activated'){
+        await new Promise((ok,no)=>{
+          const end=setTimeout(no,45000);
+          worker.onstatechange=()=>{
+            if(worker.state==='activated'){clearTimeout(end);ok()}
+            if(worker.state==='redundant'){clearTimeout(end);no()}
+          };
+        });
+      }
+      stage='Проверка кеша';
+      const channel=new MessageChannel();
+      const ready=await new Promise((ok,no)=>{
+        const end=setTimeout(no,5000);
+        channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
+        worker.postMessage('modo-ready',[channel.port2]);
+      });
+      if(!ready.complete||ready.version!=='modo-shell-20261214-1')throw Error('incomplete');
+      state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
+        'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
+    }catch(e){
+      state.textContent=diagnostic?stage+' · '+(e?.message||'остановлено'):'Автономный запуск не подтверждён. Откройте MODO повторно с интернетом.';
+    }finally{if(diagnostic)navigator.serviceWorker?.removeEventListener('message',report)}
+  }
   const fragment=new URLSearchParams(location.hash.slice(1));
   if(fragment.has('access_token')||fragment.has('error')||fragment.has('error_code')){
     history.replaceState(null,'',location.pathname);
@@ -96,7 +147,14 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   function watch(session){
     active=session;
     clearTimeout(timer);
-    timer=setTimeout(check,Math.max(10000,session.until-Date.now()-60000));
+    const wait=reconnect?30000:Math.max(10000,session.until-Date.now()-60000);
+    timer=setTimeout(check,Math.min(wait,Math.max(1000,session.verifiedAt+offlineLimit-Date.now())));
+  }
+  function verified(session,user){
+    const next={...session,verifiedAt:Date.now(),email:user.email||''};
+    localStorage.setItem(key,JSON.stringify(next));
+    connection(false);
+    watch(next);
   }
   async function check(){
     if(stopped)return;
@@ -104,8 +162,18 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       const saved=read();
       if(!saved||saved.uid!==active.uid)return closeApp();
-      if(saved.until>Date.now()+60000)return watch(saved);
+      if(navigator.onLine===false){
+        if(!canResume(saved))return closeApp();
+        connection(true);return watch(saved);
+      }
+      if(!reconnect&&saved.until>Date.now()+60000&&canResume(saved))return watch(saved);
       try{
+        if(saved.until>Date.now()+60000){
+          const user=await api('/user',null,saved.access);
+          if(stopped||read()?.refresh!==saved.refresh)return;
+          if(user.id!==saved.uid)throw {status:401};
+          verified(saved,user);return;
+        }
         const fresh=await api('/token?grant_type=refresh_token',{refresh_token:saved.refresh});
         if(stopped||read()?.refresh!==saved.refresh)return;
         if(fresh.user?.id!==saved.uid)throw {status:401};
@@ -114,7 +182,8 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         if([400,401,403].includes(e.status)){
           if(read()?.refresh===saved.refresh)localStorage.removeItem(key);
           closeApp();
-        }else timer=setTimeout(check,30000);
+        }else if(!canResume(saved))closeApp();
+        else {connection(true);watch(saved)}
       }
     });
   }
@@ -122,10 +191,10 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     if(!user?.id||!tokens.refresh_token||!tokens.access_token)throw Error('session');
     const session={uid:user.id,access:tokens.access_token,refresh:tokens.refresh_token,
       until:Date.now()+1000*(Number(tokens.expires_in)||3600)};
-    localStorage.setItem(key,JSON.stringify(session));
-    watch(session);
+    verified(session,user);
   }
   async function logout(){
+    if(window.ModoPlanner?.hasPending && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
     stopped=true;
     clearTimeout(timer);
     const saved=read();
@@ -144,6 +213,8 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     document.body.append(document.querySelector('#private-app').content.cloneNode(true));
     document.getElementById('account-name').textContent=user.email;
     document.getElementById('sign-out').onclick=logout;
+    connection(reconnect||navigator.onLine===false);
+    prepareOffline();
     window.addEventListener('storage',event=>{
       if(event.key===key||event.key===null){
         if(read()?.uid!==user.id)closeApp();
@@ -152,9 +223,13 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     });
     window.addEventListener('pageshow',e=>{if(e.persisted)closeApp()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-    window.addEventListener('online',check);
+    window.addEventListener('offline',()=>{connection(true);check()});
+    window.addEventListener('online',()=>check().then(()=>{if(!stopped&&!reconnect)window.ModoPlanner?.sync?.()}));
     const plannerMode=new URLSearchParams(location.search).get('planner');
     async function plannerRpc(action,body){
+      if(navigator.onLine===false)throw Error('offline');
+      if(reconnect||read()?.until<=Date.now()+10000)await check();
+      if(reconnect)throw Error('offline');
       const session=read();
       if(stopped||session?.uid!==user.id||!session.access)throw Error('session');
       const headers={apikey,Authorization:'Bearer '+session.access,'Content-Type':'application/json'};
@@ -175,7 +250,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=2');
+          const {mount}=await import('./pilot/ui.js?v=3');
           if(stopped)return;
           window.ModoPlanner=await mount(user.id,plannerRpc);
         }catch{
@@ -305,14 +380,22 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       screen('login',notice||'');
       await lock(async()=>{
         const saved=read();
-        if(!saved?.refresh)return;
+        if(!saved?.refresh){
+          if(new URLSearchParams(location.search).get('offline')==='check'){
+            const note=root.querySelector('footer');
+            note.textContent='Проверяем файлы интерфейса…';
+            prepareOffline(note,true);
+          }else if(navigator.onLine===false)message.textContent='Для входа нужен интернет.';
+          return;
+        }
         message.textContent='Проверяем вход…';
         let user;
         try{
+          if(navigator.onLine===false)throw new TypeError('offline');
           if(saved.until>Date.now()+60000) {
             user=await api('/user',null,saved.access);
             if(user.id!==saved.uid)throw {status:401};
-            watch(saved);
+            verified(saved,user);
           }else{
             const fresh=await api('/token?grant_type=refresh_token',{refresh_token:saved.refresh});
             user=fresh.user;
@@ -324,7 +407,14 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           if([400,401,403].includes(e.status)){
             localStorage.removeItem(key);screen('login','Войдите снова.');return;
           }
-          throw e;
+          if(!temporary(e))throw e;
+          if(!canResume(saved)){
+            screen('login','Для входа подключитесь к интернету. Сохранённые задачи останутся на устройстве.');
+            return;
+          }
+          connection(true);
+          watch(saved);
+          user={id:saved.uid,email:saved.email||''};
         }
         if(read()?.uid!==user.id)return location.reload();
         await openApp(user);
