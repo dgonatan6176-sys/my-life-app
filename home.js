@@ -87,7 +87,7 @@
   // Всегда завершается результатом: сбой чтения одного раздела не мешает остальным
   function loadSection(name) {
     return new Promise(function (resolve) {
-      resolve(name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
+      resolve(name==='habits' && window.ModoHabits ? window.ModoHabits.view() : name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
     }).then(function (result) {
       return result;
     }, function () {
@@ -158,15 +158,18 @@
 
   function buildHabitsCard(habits, today) {
     var card = makeCard('habits', 'Привычки');
+    var model=window.ModoHabits?.model;
+    var allCount=habits.length;
+    if(model)habits=habits.filter(h=>model.progress(h,today).total);
     var total = habits.length;
 
     if (total === 0) {
-      card.body.appendChild(emptyBlock('Привычек пока нет', 'Добавьте первую в разделе «Привычки».'));
+      card.body.appendChild(allCount?emptyBlock('Сегодня выходной','На сегодня привычек нет.'):emptyBlock('Привычек пока нет', 'Добавьте первую в разделе «Привычки».'));
       return card.root;
     }
 
     var done = habits.filter(function (habit) {
-      return !!habit.done[today];
+      return model?model.progress(habit,today).complete:!!habit.done[today];
     }).length;
     var pct = Math.round(done / total * 100);
 
@@ -506,6 +509,7 @@
   });
   window.addEventListener('pageshow', render);
   window.addEventListener('modo-planner-change', render);
+  window.addEventListener('modo-habits-change', render);
 
   render();
 })();

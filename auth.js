@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=10","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=18","home.js?v=11","menu.js?v=2"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=7","planner.js?v=10","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=19","home.js?v=12","menu.js?v=2"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -87,7 +87,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261214-2')throw Error('incomplete');
+      if(!ready.complete||ready.version!=='modo-shell-20261214-3')throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
@@ -194,7 +194,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     verified(session,user);
   }
   async function logout(){
-    if(window.ModoPlanner?.hasPending && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
+    if((window.ModoPlanner?.hasPending||window.ModoHabits?.hasPending) && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
     stopped=true;
     clearTimeout(timer);
     const saved=read();
@@ -224,9 +224,10 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     window.addEventListener('pageshow',e=>{if(e.persisted)closeApp()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
     window.addEventListener('offline',()=>{connection(true);check()});
-    window.addEventListener('online',()=>check().then(()=>{if(!stopped&&!reconnect)window.ModoPlanner?.sync?.()}));
+    window.addEventListener('online',()=>check().then(()=>{if(!stopped&&!reconnect){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.()}}));
     const plannerMode=new URLSearchParams(location.search).get('planner');
-    async function plannerRpc(action,body){
+    const habitMode=new URLSearchParams(location.search).get('habits');
+    async function plannerRpc(action,body,kind='pilot'){
       if(navigator.onLine===false)throw Error('offline');
       if(reconnect||read()?.until<=Date.now()+10000)await check();
       if(reconnect)throw Error('offline');
@@ -234,7 +235,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped||session?.uid!==user.id||!session.access)throw Error('session');
       const headers={apikey,Authorization:'Bearer '+session.access,'Content-Type':'application/json'};
       if(action==='read')headers.Prefer='count=exact';
-      const res=await fetch(endpoint.replace('/auth/v1','/rest/v1/rpc/modo_pilot_')+action,{
+      const res=await fetch(endpoint.replace('/auth/v1','/rest/v1/rpc/modo_'+kind+'_')+action,{
         method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(15000)
       });
       if(stopped||read()?.uid!==user.id)throw Error('session');
@@ -248,9 +249,23 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     }
     for(const src of modules){
       if(stopped)return;
+      if(src.startsWith('habits.js')&&habitMode!=='local'){
+        try{
+          const {mount}=await import('./pilot/ui.js?v=5');
+          const model=await import('./habit-model.js?v=1');
+          if(stopped)return;
+          window.ModoHabits=await mount(user.id,(action,body)=>plannerRpc(action,body,'habits'),model);
+          window.ModoHabits.model=model;
+        }catch{
+          document.querySelector('#habits-list').textContent='Не удалось открыть облачные привычки. Обновите страницу или откройте локальный список.';
+          document.querySelector('#habit-add').disabled=true;
+          window.ModoHabits={view:async()=>({status:'read-error',items:[]})};
+          continue;
+        }
+      }
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=4');
+          const {mount}=await import('./pilot/ui.js?v=5');
           if(stopped)return;
           window.ModoPlanner=await mount(user.id,plannerRpc);
         }catch{
@@ -271,7 +286,13 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         return;
       }
     }
-    if(!stopped)window.ModoPlanner?.sync?.();
+    if(!stopped){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.()}
+    if(habitMode==='local'){
+      const link=document.querySelector('#habit-switch');
+      link.href='?habits=cloud';link.textContent='К облачным привычкам';
+      document.querySelector('#screen-habits .subtitle').textContent='Только на этом устройстве';
+    }
+    if(habitMode==='local'||habitMode==='cloud')document.querySelector('[data-tab="habits"]').click();
     if(plannerMode==='local'){
       const link=document.querySelector('#planner-switch');
       link.href='?planner=cloud';
