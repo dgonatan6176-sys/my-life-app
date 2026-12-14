@@ -23,6 +23,55 @@ class Node {
   find(fn){if(fn(this))return this;for(const c of this.children){const found=c.find(fn);if(found)return found}}
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
+test('Cloud finance keeps kopecks, separates scope and never touches legacy data',async()=>{
+  const window=new Node(),document=new Node(),nodes={}
+  document.createElement=t=>new Node(t)
+  document.createElementNS=(_,t)=>new Node(t)
+  document.getElementById=k=>nodes[k]??=document.appendChild(new Node(k))
+  document.querySelector=k=>document.getElementById(k)
+  document.getElementById('sheet').hidden=true
+  let rows=[],legacy=0
+  const db={list:async()=>structuredClone(rows),pending:()=>true,
+    edit:async(row,body,deleted,shared)=>{
+      rows.push({id:String(rows.length+1),rev:'1',body,deleted,shared})
+    }}
+  window.ModoData={view:name=>{if(name==='finance')legacy++;return {items:[],status:'ok'}}}
+  const ctx=vm.createContext({window,document,Event,navigator:{onLine:false},structuredClone,
+    connect:async(...args)=>{assert.equal(args[3],'finance');return db},setInterval(){},setTimeout(){},clearTimeout(){}})
+  vm.runInContext(source('ui.js').replace(/^import .*\n/,'').replace('export async','async'),ctx)
+  window.ModoFinance=await ctx.mount('demo',null,null,true)
+  await vm.runInContext(source('../finance.js'),ctx)
+  vm.runInContext(source('../home.js'),ctx)
+  for(const [access,sum] of [['private','10,01'],['shared','20,50']]){
+    nodes['fin-add'].click()
+    const form=nodes['sheet-panel'].find(n=>n.tag==='form')
+    const selector=form.find(n=>n['aria-label']==='Доступ')
+    assert.equal(selector.value,'private')
+    selector.value=access
+    form.find(n=>n['aria-label']==='Сумма в рублях').value=sum
+    await form.handlers.submit[0](new Event('submit'));await tick()
+  }
+  assert.deepEqual(rows.map(r=>[r.body.amount,r.shared]),[[1001,false],[2050,true]])
+  assert.match(nodes['fin-summary'].textContent,/30,51/)
+  assert.match(nodes['home-cards'].textContent,/30,51/)
+  document.find(n=>n['aria-label']==='Доступ к операциям').children[2].click()
+  assert.match(nodes['fin-summary'].textContent,/20,50/)
+  assert.doesNotMatch(nodes['fin-list'].textContent,/10,01/)
+  assert.equal(window.ModoFinance.hasPending,true)
+  assert.equal(legacy,0)
+})
+test('Financial conflicts keep amount, direction and category consistent',async()=>{
+  const {reconcile}=await import('./sync.js')
+  const body={amount:100,type:'income',category:'Прочее',notes:'',date:'2026-12-14',createdAt:1}
+  function run(change){
+    const row={base:{version:1,body,deleted_at:null},body:{...body,amount:250},deleted:null}
+    reconcile(row,{version:2,body:{...body,...change},deleted_at:null})
+    return row
+  }
+  assert.ok(run({type:'expense'}).conflict)
+  assert.ok(run({amount:350}).conflict)
+  assert.deepEqual(run({notes:'test'}).body,{...body,amount:250,notes:'test'})
+})
 test('Habit form, independent marks, Home and offline state',async()=>{
   const model=await import('../habit-model.js')
   const window=new Node(),document=new Node(),nodes={}

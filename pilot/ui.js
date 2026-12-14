@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=3'
+import {connect} from './sync.js?v=4'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -13,14 +13,14 @@ function versionLabel(row,prior){
   if(row.deleted_at)return 'Удаление'
   if(prior?.deleted_at)return 'Возврат из корзины'
   if(!prior)return 'Создание'
-  const names={title:'название',notes:'заметки',category:'категория',due:'срок',done:'статус'}
+  const names={title:'название',notes:'заметки',category:'категория',due:'срок',done:'статус',amount:'сумма',type:'тип',date:'дата'}
   const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
-export async function mount(uid,rpc,model=null) {
-  const db=await connect(uid,rpc,'primary',model?'habits':'tasks')
-  const bar=document.querySelector(model?'#habits-list':'#tasks-filter')
-  const status=document.querySelector(model?'#screen-habits .subtitle':'#screen-planner .subtitle')
+export async function mount(uid,rpc,model=null,finance=false) {
+  const db=await connect(uid,rpc,'primary',finance?'finance':model?'habits':'tasks')
+  const bar=document.querySelector(finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -49,7 +49,7 @@ export async function mount(uid,rpc,model=null) {
   const tick=()=>timers.forEach(update=>update())
   if(typeof setInterval==='function')setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick)
-  const describe=model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
+  const describe=finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
   const view=async()=>({status:'ok',items:items(await db.list())})
@@ -65,7 +65,7 @@ export async function mount(uid,rpc,model=null) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event(model?'modo-habits-change':'modo-planner-change'))
+    window.dispatchEvent(new Event(finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
@@ -80,7 +80,7 @@ export async function mount(uid,rpc,model=null) {
         sync()
       }
       if(r.conflict){
-        card.append(make('p','Выберите версию записи целиком','card-title'),
+        card.append(make('p',(finance?(r.shared?'Общее · ':'Личное · '):'')+'Выберите версию записи целиком','card-title'),
           make('p','На устройстве · '+describe(r.body,r.deleted),'card-text'),
           make('p','В облаке · '+describe(r.conflict.body,r.conflict.deleted_at),'card-text'),
           button('Оставить мою',()=>apply('local')),button('Принять облачную',()=>apply('remote')))
@@ -106,7 +106,7 @@ export async function mount(uid,rpc,model=null) {
           countdown.textContent=state.text
           undo.hidden=state.expired
         })
-        card.append(make('p',r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
+        card.append(make('p',finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
       }
     }
@@ -146,7 +146,7 @@ export async function mount(uid,rpc,model=null) {
           card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+' · '+(v.changed_by===uid?'Вы':'Второй участник'),'card-title'),
             make('p',stampText(v.changed_at)+' · '+(model?.versionLabel||versionLabel)(v,versions[i+1]),'card-text'),
             make('p',describe(v.body,v.deleted_at),'task-notes'))
-          const different=model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
+          const different=finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
           if(i && ready && !v.deleted_at && different){
             const feedback=make('p','','card-text')
             const restore=button('Восстановить версию № '+v.version,async()=>{

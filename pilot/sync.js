@@ -2,7 +2,9 @@ import {merge} from './planner.mjs'
 
 // A row is also its durable outbox. Only one immutable request per task can be in flight.
 const fields = ['title','due','notes','category','done']
+const moneyFields=['type','amount','category','date','notes']
 function diff(a,b) {
+  if('amount' in a)return Object.fromEntries(moneyFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if(a.start)return Object.fromEntries(Object.entries(b).filter(([k,v])=>k!=='start'&&v!==a[k]))
   const d = Object.fromEntries(fields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if ('done' in d) d.doneAt=b.doneAt
@@ -19,7 +21,12 @@ function accept(r,remote) {
 export function reconcile(r,remote) {
   if (!r.base || remote.version<=r.base.version) return
   if (!pending(r)) return accept(r,remote)
-  const conflicts=r.body.start?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
+  // Keep direction, category and amount together across concurrent edits.
+  const cash='amount' in r.body
+  const terms=['amount','category','type']
+  const local=diff(r.base.body,r.body)
+  const conflicts=cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
+    terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
     remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts
   if (conflicts.length || remote.deleted_at!==r.base.deleted_at || r.deleted!==r.base.deleted_at) {
     r.conflict=remote
@@ -145,7 +152,7 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
             r.base={version,body:{...r.base?.body,...sent.p_patch},deleted_at:deleted}
           }
           r.flight=null
-          if(rejected && !r.base && r.body.title===sent.p_patch.title)r.rejected=rejected
+          if(rejected && !r.base && ('amount' in r.body?!Object.keys(diff(sent.p_patch,r.body)).length:r.body.title===sent.p_patch.title))r.rejected=rejected
           store.put(r)
         })
       }
