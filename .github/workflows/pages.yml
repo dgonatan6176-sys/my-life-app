@@ -1,52 +1,17 @@
-name: Publish MODO and staging
+name: Check MODO staging
 on:
   push:
-    branches: [main]
-  workflow_run:
-    workflows: [Check MODO staging]
     branches: [staging]
-    types: [completed]
-  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: modo-pages
-  cancel-in-progress: false
 jobs:
-  build:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
-          path: stable
           persist-credentials: false
-      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          ref: staging
-          path: preview
-          persist-credentials: false
-      - name: Assemble both sites without tests or database scripts
-        run: |
-          set -eu
-          mkdir -p site/staging/pilot
-          cp stable/{index.html,manifest.webmanifest,*.js,*.css,*.png} site/
-          cp preview/{index.html,manifest.webmanifest,*.js,*.css,*.png,manrope.ttf,manrope.txt} site/staging/
-          cp preview/pilot/{planner.mjs,sync.js,ui.js} site/staging/pilot/
-          test -s site/index.html && test -s site/staging/auth.js
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: site
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    steps:
-      - id: publish
-        uses: actions/deploy-pages@v4
+          node-version: 24
+      - run: node --test offline.test.cjs stability.test.cjs pilot/integrated.test.cjs habits.test.mjs
