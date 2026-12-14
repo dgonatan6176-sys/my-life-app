@@ -17,10 +17,10 @@ function versionLabel(row,prior){
   const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
-export async function mount(uid,rpc,model=null,finance=false) {
-  const db=await connect(uid,rpc,'primary',finance?'finance':model?'habits':'tasks')
-  const bar=document.querySelector(finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
-  const status=document.querySelector(finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
+export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
+  const db=await connect(uid,rpc,'primary',catalog?'categories':finance?'finance':model?'habits':'tasks')
+  const bar=document.querySelector(catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -42,14 +42,17 @@ export async function mount(uid,rpc,model=null,finance=false) {
     return b
   }
   const trash=button('Корзина',()=>{bin.open=!bin.open})
-  tools.append(button('Обновить',()=>sync()),trash)
+  if(!catalog)tools.append(button('Обновить',async()=>{
+    if(finance)await window.ModoCategories?.sync?.()
+    await sync()
+  }),trash)
   const summary=make('summary','Скрыть корзину','card-text')
   bin.append(summary)
   let timers=[]
   const tick=()=>timers.forEach(update=>update())
   if(typeof setInterval==='function')setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick)
-  const describe=finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
+  const describe=catalog?(b=>[b.title,b.category==='income'?'Доход':'Расход',b.notes==='archived'?'Архив':'Активна'].join(' · ')):finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),window.ModoCategoryName?.(b.category)??b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
   const view=async()=>({status:'ok',items:items(await db.list())})
@@ -57,6 +60,7 @@ export async function mount(uid,rpc,model=null,finance=false) {
   status.setAttribute('role','status')
   const disconnected=()=>globalThis.navigator?.onLine===false
   function showOffline(){
+    if(catalog&&!unsent){status.textContent='';return}
     status.textContent=unsent?'Без сети · изменения на устройстве':'Без сети · сохранённые записи'
   }
   function notify(rows){
@@ -65,7 +69,7 @@ export async function mount(uid,rpc,model=null,finance=false) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event(finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
+    window.dispatchEvent(new Event(catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
@@ -170,6 +174,7 @@ export async function mount(uid,rpc,model=null,finance=false) {
     }
     return section
   }
+  if(finance)window.addEventListener('modo-category-labels',async()=>{last='';notify(await db.list())})
   async function save(task,remove){
     const {id,scope,rev,...body}=task
     await db.edit(rev?{id,rev}:null,body,remove?new Date().toISOString():null,scope==='shared')
@@ -184,7 +189,7 @@ export async function mount(uid,rpc,model=null,finance=false) {
     running=true;clearTimeout(timer)
     try{
       const rows=await db.sync()
-      status.textContent=rows.some(r=>r.conflict)?'Нужно выбрать версию':rows.some(db.pending)?'Есть изменения на устройстве':'Синхронизировано'
+      status.textContent=catalog&&!rows.some(r=>db.pending(r)||r.conflict||r.rejected)?'':rows.some(r=>r.conflict)?'Нужно выбрать версию':rows.some(db.pending)?'Есть изменения на устройстве':'Синхронизировано'
       delay=rows.some(r=>db.pending(r)&&!r.conflict&&!r.rejected)?2000:15000
     }catch(e){
       status.textContent=({forbidden:'Нет доступа к записи',session:'Войдите снова',limit:'Получен неполный список',invalid:'Проверьте данные записи'})[e.message]||'Нет связи · изменения на устройстве'
