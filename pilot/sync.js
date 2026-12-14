@@ -3,6 +3,7 @@ import {merge} from './planner.mjs'
 // A row is also its durable outbox. Only one immutable request per task can be in flight.
 const fields = ['title','due','notes','category','done']
 function diff(a,b) {
+  if(a.start)return Object.fromEntries(Object.entries(b).filter(([k,v])=>k!=='start'&&v!==a[k]))
   const d = Object.fromEntries(fields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if ('done' in d) d.doneAt=b.doneAt
   return d
@@ -15,10 +16,11 @@ function accept(r,remote) {
   r.deleted=remote.deleted_at
   r.conflict=null
 }
-function reconcile(r,remote) {
+export function reconcile(r,remote) {
   if (!r.base || remote.version<=r.base.version) return
   if (!pending(r)) return accept(r,remote)
-  const {conflicts}=merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]])))
+  const conflicts=r.body.start?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
+    remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts
   if (conflicts.length || remote.deleted_at!==r.base.deleted_at || r.deleted!==r.base.deleted_at) {
     r.conflict=remote
     return
@@ -34,9 +36,9 @@ function prepare(r) {
     p_shared:r.shared,p_action:action,p_patch:action==='create'?r.body:
       action==='patch'?diff(r.base.body,r.body):{}}
 }
-export async function connect(uid,rpc,device='primary') {
+export async function connect(uid,rpc,device='primary',kind='tasks') {
   if (!uid) throw Error('identity')
-  const name='modo.cloud.tasks.1.'+JSON.stringify([uid,device])
+  const name='modo.cloud.'+kind+'.1.'+JSON.stringify([uid,device])
   const db=await new Promise((ok,no)=>{
     const req=indexedDB.open(name,1)
     req.onupgradeneeded=()=>req.result.createObjectStore('rows',{keyPath:'id'})

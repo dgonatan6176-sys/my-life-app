@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=2'
+import {connect} from './sync.js?v=3'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -17,10 +17,10 @@ function versionLabel(row,prior){
   const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
-export async function mount(uid,rpc) {
-  const db=await connect(uid,rpc)
-  const bar=document.querySelector('#tasks-filter')
-  const status=document.querySelector('#screen-planner .subtitle')
+export async function mount(uid,rpc,model=null) {
+  const db=await connect(uid,rpc,'primary',model?'habits':'tasks')
+  const bar=document.querySelector(model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -49,7 +49,7 @@ export async function mount(uid,rpc) {
   const tick=()=>timers.forEach(update=>update())
   if(typeof setInterval==='function')setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick)
-  const describe=(body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · ')
+  const describe=model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
   const view=async()=>({status:'ok',items:items(await db.list())})
@@ -57,7 +57,7 @@ export async function mount(uid,rpc) {
   status.setAttribute('role','status')
   const disconnected=()=>globalThis.navigator?.onLine===false
   function showOffline(){
-    status.textContent=unsent?'Без сети · изменения на устройстве':'Без сети · сохранённые задачи'
+    status.textContent=unsent?'Без сети · изменения на устройстве':'Без сети · сохранённые записи'
   }
   function notify(rows){
     unsent=rows.some(db.pending)
@@ -65,7 +65,7 @@ export async function mount(uid,rpc) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event('modo-planner-change'))
+    window.dispatchEvent(new Event(model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
@@ -80,7 +80,7 @@ export async function mount(uid,rpc) {
         sync()
       }
       if(r.conflict){
-        card.append(make('p','Выберите версию задачи целиком','card-title'),
+        card.append(make('p','Выберите версию записи целиком','card-title'),
           make('p','На устройстве · '+describe(r.body,r.deleted),'card-text'),
           make('p','В облаке · '+describe(r.conflict.body,r.conflict.deleted_at),'card-text'),
           button('Оставить мою',()=>apply('local')),button('Принять облачную',()=>apply('remote')))
@@ -138,27 +138,27 @@ export async function mount(uid,rpc) {
         const head=versions[0]
         const ready=local && local.rev===task.rev && !db.pending(local) &&
           !local.conflict && !head.deleted_at && local.base.version===head.version
-        note.textContent=ready?'При восстановлении появится новая версия. Предыдущие останутся в истории.':
-          'Дождитесь синхронизации и откройте задачу заново.'
+        note.textContent=ready?model?'Можно вернуть название и расписание. Отметки сохранятся.':'При восстановлении появится новая версия. Предыдущие останутся в истории.':
+          'Дождитесь синхронизации и откройте запись заново.'
         versions.forEach((v,i)=>{
           const card=make('div','','glass-card')
           card.style.cssText='display:grid;gap:8px;margin:12px 0;overflow-wrap:anywhere'
           card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+' · '+(v.changed_by===uid?'Вы':'Второй участник'),'card-title'),
-            make('p',stampText(v.changed_at)+' · '+versionLabel(v,versions[i+1]),'card-text'),
+            make('p',stampText(v.changed_at)+' · '+(model?.versionLabel||versionLabel)(v,versions[i+1]),'card-text'),
             make('p',describe(v.body,v.deleted_at),'task-notes'))
-          const different=['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
+          const different=model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
           if(i && ready && !v.deleted_at && different){
             const feedback=make('p','','card-text')
             const restore=button('Восстановить версию № '+v.version,async()=>{
               if(!confirm('Вернуть содержимое версии № '+v.version+'?'+(local.shared?' Изменения увидят оба участника.':'')))return
               try{
-                await db.restoreVersion(task,head.version,v)
+                await db.restoreVersion(task,head.version,model?{...v,body:model.restoreBody(head.body,v.body)}:v)
                 close()
                 notify(await db.list())
                 sync()
               }catch(e){
                 feedback.textContent=['stale','conflict'].includes(e.message)?
-                  'Задача изменилась. Откройте её заново.':'Ответ не получен. Проверьте историю после подключения.'
+                  'Запись изменилась. Откройте её заново.':'Ответ не получен. Проверьте историю после подключения.'
                 sync()
               }
             })
@@ -187,7 +187,7 @@ export async function mount(uid,rpc) {
       status.textContent=rows.some(r=>r.conflict)?'Нужно выбрать версию':rows.some(db.pending)?'Есть изменения на устройстве':'Синхронизировано'
       delay=rows.some(r=>db.pending(r)&&!r.conflict&&!r.rejected)?2000:15000
     }catch(e){
-      status.textContent=({forbidden:'Нет доступа к задаче',session:'Войдите снова',limit:'Получен неполный список',invalid:'Проверьте данные задачи'})[e.message]||'Нет связи · изменения на устройстве'
+      status.textContent=({forbidden:'Нет доступа к записи',session:'Войдите снова',limit:'Получен неполный список',invalid:'Проверьте данные записи'})[e.message]||'Нет связи · изменения на устройстве'
       delay=Math.min(120000,delay*2)
     }finally{
       running=false

@@ -14,6 +14,7 @@ class Node {
   set textContent(t){this.text=t;this.children=[]}
   get textContent(){return (this.text||'')+this.children.map(n=>n.textContent).join(' ')}
   setAttribute(k,v){this[k]=v}
+  getAttribute(k){return this[k]}
   addEventListener(k,f){(this.handlers[k]??=[]).push(f)}
   dispatchEvent(e){for(const f of this.handlers[e.type]||[])f(e)}
   click(){this.dispatchEvent(new Event('click'))}
@@ -22,6 +23,54 @@ class Node {
   find(fn){if(fn(this))return this;for(const c of this.children){const found=c.find(fn);if(found)return found}}
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
+test('Habit form, independent marks, Home and offline state',async()=>{
+  const model=await import('../habit-model.js')
+  const window=new Node(),document=new Node(),nodes={}
+  document.createElement=t=>{
+    const n=new Node(t),classes=new Set()
+    n.classList={contains:k=>classes.has(k),toggle:(k,v)=>v?classes.add(k):classes.delete(k),add:k=>classes.add(k)}
+    n.style.setProperty=()=>{}
+    return n
+  }
+  document.getElementById=k=>nodes[k]??=document.appendChild(new Node(k))
+  document.querySelector=k=>document.getElementById(k)
+  document.getElementById('sheet').hidden=true
+  let rows=[],rev=0,legacy=0
+  const db={list:async()=>structuredClone(rows),pending:()=>true,
+    edit:async(row,body,deleted,shared)=>{
+      if(row)assert.equal(row.rev,rows[0].rev)
+      rows=[{id:'demo',body,rev:++rev,deleted,shared:row?rows[0].shared:shared}]
+    }}
+  window.ModoData={view:name=>{if(name==='habits')legacy++;return {items:[],status:'ok'}}}
+  const ctx=vm.createContext({window,document,Event,navigator:{onLine:false},structuredClone,
+    connect:async(...args)=>{assert.equal(args[3],'habits');return db},setInterval(){},setTimeout(){},clearTimeout(){},
+    Option:class extends Node{constructor(t,v){super('option');this.value=v}}})
+  vm.runInContext(source('ui.js').replace(/^import .*\n/,'').replace('export async','async'),ctx)
+  window.ModoHabits=await ctx.mount('demo',null,model)
+  window.ModoHabits.model=model
+  await vm.runInContext(source('../habits.js'),ctx)
+  vm.runInContext(source('../home.js'),ctx)
+  nodes['habit-add'].click()
+  const form=document.find(n=>n.tag==='form')
+  form.find(n=>n.type==='text').value='Чтение'
+  const access=form.find(n=>n['aria-label']==='Доступ')
+  assert.equal(access.value,'private')
+  access.value='shared'
+  form.find(n=>n['aria-label']==='Выполнений в день').value='2'
+  await form.handlers.submit[0](new Event('submit'));await tick()
+  assert.equal(rows[0].shared,true)
+  assert.equal(model.plan(rows[0].body),'1234567/2')
+  for(const slot of [1,2]){
+    nodes['habits-list'].find(n=>n['aria-label']==='Чтение · отметка '+slot).click()
+    await tick()
+    assert.equal(model.progress(rows[0].body,model.today()).count,slot)
+    assert.match(nodes['home-cards'].textContent,slot===1?/0 из 1/:/1 из 1/)
+  }
+  assert.equal(window.ModoHabits.hasPending,true)
+  assert.equal(legacy,0)
+  nodes['habits-list'].find(n=>n['aria-label']==='Меню привычки: Чтение').click()
+  assert.match(nodes['sheet-panel'].textContent,/История изменений/)
+})
 test('Planner and Home share cloud data without local writes',async()=>{
   const window=new Node(),document=new Node(),nodes={}
   document.createElement=t=>new Node(t)
