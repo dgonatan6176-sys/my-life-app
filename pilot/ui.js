@@ -1,4 +1,22 @@
-import {connect} from './sync.js'
+import {connect} from './sync.js?v=2'
+const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
+function remaining(row,now=Date.now()){
+  if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
+    return {text:'Срок начнётся после подтверждения сервером',expired:false}
+  const end=Date.parse(row.deleted)+168*3600000
+  const minutes=Math.ceil((end-now-(row.clockOffset||0))/60000)
+  if(minutes<=0)return {text:'Срок восстановления истёк',expired:true}
+  const parts=[Math.floor(minutes/1440)+' дн.',Math.floor(minutes%1440/60)+' ч.',minutes%60+' мин.']
+  return {text:'Осталось '+parts.filter(x=>!x.startsWith('0 ')).join(' ')+' · до '+stampText(end),expired:false}
+}
+function versionLabel(row,prior){
+  if(row.deleted_at)return 'Удаление'
+  if(prior?.deleted_at)return 'Возврат из корзины'
+  if(!prior)return 'Создание'
+  const names={title:'название',notes:'заметки',category:'категория',due:'срок',done:'статус'}
+  const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
+  return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
+}
 export async function mount(uid,rpc) {
   const db=await connect(uid,rpc)
   const bar=document.querySelector('#tasks-filter')
@@ -27,6 +45,10 @@ export async function mount(uid,rpc) {
   tools.append(button('Обновить',()=>sync()),trash)
   const summary=make('summary','Скрыть корзину','card-text')
   bin.append(summary)
+  let timers=[]
+  const tick=()=>timers.forEach(update=>update())
+  if(typeof setInterval==='function')setInterval(tick,30000)
+  document.addEventListener('visibilitychange',tick)
   const describe=(body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · ')
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
@@ -40,12 +62,13 @@ export async function mount(uid,rpc) {
   function notify(rows){
     unsent=rows.some(db.pending)
     if(disconnected())showOffline()
-    const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict]))
-    if(stamp===last)return
+    const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
+    if(stamp===last){tick();return}
     last=stamp
     window.dispatchEvent(new Event('modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
+    timers=[]
     let count=0
     for(const r of rows){
       if(!r.deleted&&!r.conflict&&!r.rejected)continue
@@ -74,14 +97,78 @@ export async function mount(uid,rpc) {
         extra.append(card)
       }else{
         count++
-        card.append(make('p',r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),
-          button('Восстановить',()=>apply('restore')))
+        const countdown=make('p','','card-text')
+        const undo=button('Восстановить',async()=>{
+          if(!remaining(r).expired)await apply('restore')
+        })
+        timers.push(()=>{
+          const state=remaining(r)
+          countdown.textContent=state.text
+          undo.hidden=state.expired
+        })
+        card.append(make('p',r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
       }
     }
     trash.textContent='Корзина · '+count
     bin.hidden=!count
     trash.hidden=!count
+    tick()
+  }
+  function history(task,close){
+    const section=make('details','')
+    const heading=make('summary','История изменений','card-title')
+    heading.style.cssText='cursor:pointer;padding:16px 0'
+    const content=make('div','')
+    section.append(heading,content)
+    let ticket=0
+    section.ontoggle=async()=>{
+      const request=++ticket
+      content.replaceChildren()
+      if(!section.open)return
+      const note=make('p','Загружаем версии…','card-text')
+      content.append(note)
+      if(disconnected()){note.textContent='Для просмотра истории подключитесь к интернету.';return}
+      try{
+        const versions=await rpc('read',{p_task:task.id})
+        const local=(await db.list()).find(r=>r.id===task.id)
+        if(request!==ticket||!section.isConnected)return
+        if(!versions.length){note.textContent='В облаке пока нет доступных версий.';return}
+        versions.sort((a,b)=>b.version-a.version)
+        const head=versions[0]
+        const ready=local && local.rev===task.rev && !db.pending(local) &&
+          !local.conflict && !head.deleted_at && local.base.version===head.version
+        note.textContent=ready?'При восстановлении появится новая версия. Предыдущие останутся в истории.':
+          'Дождитесь синхронизации и откройте задачу заново.'
+        versions.forEach((v,i)=>{
+          const card=make('div','','glass-card')
+          card.style.cssText='display:grid;gap:8px;margin:12px 0;overflow-wrap:anywhere'
+          card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+' · '+(v.changed_by===uid?'Вы':'Второй участник'),'card-title'),
+            make('p',stampText(v.changed_at)+' · '+versionLabel(v,versions[i+1]),'card-text'),
+            make('p',describe(v.body,v.deleted_at),'task-notes'))
+          const different=['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
+          if(i && ready && !v.deleted_at && different){
+            const feedback=make('p','','card-text')
+            const restore=button('Восстановить версию № '+v.version,async()=>{
+              if(!confirm('Вернуть содержимое версии № '+v.version+'?'+(local.shared?' Изменения увидят оба участника.':'')))return
+              try{
+                await db.restoreVersion(task,head.version,v)
+                close()
+                notify(await db.list())
+                sync()
+              }catch(e){
+                feedback.textContent=['stale','conflict'].includes(e.message)?
+                  'Задача изменилась. Откройте её заново.':'Ответ не получен. Проверьте историю после подключения.'
+                sync()
+              }
+            })
+            card.append(restore,feedback)
+          }
+          content.append(card)
+        })
+      }catch{note.textContent='Не удалось загрузить историю. Закройте и снова откройте список версий.'}
+    }
+    return section
   }
   async function save(task,remove){
     const {id,scope,rev,...body}=task
@@ -114,5 +201,5 @@ export async function mount(uid,rpc) {
   window.addEventListener('offline',showOffline)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
   const copy=value=>structuredClone(value)
-  return {guard:{active:false},get hasPending(){return unsent},view,read:view,save,snapshot:copy,restore:copy,sync}
+  return {guard:{active:false},get hasPending(){return unsent},view,read:view,save,snapshot:copy,restore:copy,sync,history}
 }

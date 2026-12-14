@@ -90,14 +90,24 @@ export async function connect(uid,rpc,device='primary') {
         const remote=map.get(r.id)
         map.delete(r.id)
         if (!remote && r.base) {store.delete(r.id);continue}
+        // A delete acknowledgement returns a version only. Use the authoritative
+        // timestamp on the next read without overwriting a queued restore.
+        if(remote?.deleted_at && remote.version===r.base?.version && !r.flight){
+          if(r.deleted===r.base.deleted_at)r.deleted=remote.deleted_at
+          r.base=remote
+          r.clockOffset=Date.parse(remote.server_now)-Date.now()
+          store.put(r)
+        }
         if (remote && !r.flight && remote.version>(r.conflict||r.base)?.version) {
           reconcile(r,remote)
+          r.clockOffset=Date.parse(remote.server_now)-Date.now()
           r.rev=crypto.randomUUID()
           store.put(r)
         }
       }
       for (const remote of map.values()) {
-        const r={id:remote.id,shared:!!remote.household,rev:crypto.randomUUID()}
+        const r={id:remote.id,shared:!!remote.household,rev:crypto.randomUUID(),
+          clockOffset:Date.parse(remote.server_now)-Date.now()}
         accept(r,remote)
         store.add(r)
       }
@@ -149,5 +159,18 @@ export async function connect(uid,rpc,device='primary') {
       store.delete(id)
     })
   }
-  return {edit,sync,list:()=>transact(),close:()=>db.close(),pending,discardRejected}
+  async function restoreVersion(task,version,source){
+    return navigator.locks.request(name,async()=>{
+      const r=(await transact()).find(row=>row.id===task.id)
+      if(!r||r.rev!==task.rev||r.deleted||r.conflict||pending(r)||
+        r.base.version!==version||source.task_id!==task.id||
+        source.deleted_at||source.version>=version)throw Error('stale')
+      const patch=diff(r.body,source.body)
+      if(!Object.keys(patch).length)return
+      await rpc('write',{p_task:r.id,p_op:crypto.randomUUID(),p_base:version,
+        p_action:'patch',p_shared:r.shared,p_patch:patch})
+      await pull()
+    })
+  }
+  return {edit,sync,list:()=>transact(),close:()=>db.close(),pending,discardRejected,restoreVersion}
 }

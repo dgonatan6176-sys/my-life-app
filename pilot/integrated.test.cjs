@@ -39,8 +39,15 @@ test('Planner and Home share cloud data without local writes',async()=>{
     if(this&&this.guard)throw TypeError('Illegal invocation')
     return structuredClone(value)
   },connect:async()=>db,setTimeout(){},clearTimeout(){},Option:class extends Node{constructor(t,v){super('option');this.value=v}}})
-  vm.runInContext(source('ui.js').replace(/^import .*\nexport /,''),ctx)
-  window.ModoPlanner=await ctx.mount('demo',null)
+  vm.runInContext(source('ui.js').replace(/^import .*\n/,'').replace('export async','async'),ctx)
+  const past={...{title:'Old title',category:'Дом',notes:'',due:'',done:false}}
+  const rpc=async(action,p)=>{
+    assert.equal(action,'read')
+    assert.equal(p.p_task,'server-id')
+    return [past,rows[0].body].map((body,i)=>({body,version:i+1,task_id:p.p_task,
+      changed_at:'2026-12-14T10:00:00Z',changed_by:i?'partner':'demo'}))
+  }
+  window.ModoPlanner=await ctx.mount('demo',rpc)
   await vm.runInContext(source('../planner.js'),ctx)
   vm.runInContext(source('../home.js'),ctx)
   nodes['task-add'].click()
@@ -68,4 +75,36 @@ test('Planner and Home share cloud data without local writes',async()=>{
   await window.ModoPlanner.sync();await tick()
   for(const name of ['home-cards','tasks-list'])assert.match(nodes[name].textContent,/From partner/)
   assert.equal(localReads,0)
+  rows[0].base={version:2}
+  const current=(await window.ModoPlanner.read()).items[0]
+  let restored=false,closed=false
+  db.restoreVersion=async(task,v,entry)=>{
+    assert.equal(task.id,'server-id')
+    assert.equal(v,2)
+    assert.equal(entry.body.title,'Old title')
+    restored=true
+  }
+  ctx.confirm=()=>true
+  const history=window.ModoPlanner.history(current,()=>{closed=true})
+  history.isConnected=true
+  history.open=true
+  await history.ontoggle()
+  assert.match(history.textContent,/Второй участник/)
+  assert.match(history.textContent,/Вы/)
+  await history.find(n=>n.text==='Восстановить версию № 1').onclick()
+  assert.ok(restored&&closed)
+})
+test('trash uses server time and never starts a countdown before acknowledgement',()=>{
+  const ctx=vm.createContext({})
+  vm.runInContext(source('ui.js').split('export async')[0].replace(/^import .*\n/,''),ctx)
+  const deleted='2026-12-01T10:00:00Z'
+  const row={deleted,base:{deleted_at:deleted}}
+  assert.match(ctx.remaining(row).text,/подтверждения/)
+  row.base.server_now=deleted
+  row.clockOffset=120000
+  const deadline=Date.parse(deleted)+168*3600000-120000
+  assert.equal(ctx.remaining(row,deadline-1).expired,false)
+  assert.match(ctx.remaining(row,deadline-1).text,/1 мин/)
+  assert.equal(ctx.remaining(row,deadline).expired,true)
+  assert.equal(ctx.remaining(row,deadline+1).expired,true)
 })
