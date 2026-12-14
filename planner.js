@@ -690,6 +690,7 @@
     var box = el('div', 'menu-actions');
     renderDetailActions(box, task, false);
     panelEl.appendChild(box);
+    if(cloud)panelEl.appendChild(cloud.history(task,closeSheet));
 
     openSheet();
   }

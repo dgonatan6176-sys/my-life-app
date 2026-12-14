@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=9","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=18","home.js?v=11","menu.js?v=2"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=6","planner.js?v=10","finance.js?v=8","plant-art.js?v=1","plants.js?v=3","settings.js?v=18","home.js?v=11","menu.js?v=2"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -87,7 +87,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261214-1')throw Error('incomplete');
+      if(!ready.complete||ready.version!=='modo-shell-20261214-2')throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
@@ -250,7 +250,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=3');
+          const {mount}=await import('./pilot/ui.js?v=4');
           if(stopped)return;
           window.ModoPlanner=await mount(user.id,plannerRpc);
         }catch{
