@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8"><title>MODO · IndexedDB</title>
+<h1>Планер · локальные проверки</h1><pre id="report"></pre>
+<script type="module">
+import {openPlanner} from './planner.mjs'
+const output = document.querySelector('#report')
+let n = 0
+function ok(value, name) {
+  if (!value) throw Error(name)
+  output.textContent += ++n + ' · ' + name + '\n'
+}
+const key = 'modo.pilot.reload'
+const resumed = JSON.parse(sessionStorage.getItem(key) || 'null')
+const device = resumed?.device || crypto.randomUUID()
+let restarting = false
+let a,b,c
+try {
+  a = await openPlanner('A',device)
+  if (resumed) {
+    n = resumed.n
+    output.textContent = resumed.report
+    ok((await a.pending()).map(x=>x.opId).join()===resumed.ops && (await a.list())[0].done,'Очередь и данные после перезагрузки страницы')
+    const draft = (await a.conflicts()).find(d=>d.conflictId===resumed.conflictId)
+    ok(draft.current.title==='Полить фикус' && draft.proposed.patch.title==='Другое','Оба варианта конфликта пережили перезагрузку')
+    output.textContent += 'PASS '+n
+  } else {
+  b = await openPlanner('A',device)
+  c = await openPlanner('B',device)
+  const {task,opId} = await a.create({title:'Полить'},'shared')
+  const id = task.id
+  ok((await b.list())[0].id===id,'Второе подключение видит сохранённую задачу')
+  ok(!(await c.list()).length && !(await c.pending()).length,'Изоляция аккаунтов')
+  const both = await Promise.all([a.patch(id,1,{title:'Полить фикус'}),b.patch(id,1,{due:'2026-12-20'})])
+  const latest = (await a.list())[0]
+  ok(both.every(x=>x.status==='saved') && latest.rev===3 && latest.title==='Полить фикус' && latest.due==='2026-12-20','Одновременная правка разных полей')
+  const conflict = await b.patch(id,1,{title:'Другое'})
+  ok(conflict.status==='conflict' && conflict.proposed.patch.title==='Другое' && conflict.current.title===latest.title,'Конфликт одного поля')
+  ok((await b.patch(id,1,{title:latest.title})).status==='unchanged' && (await b.pending()).length===3,'Нет дублей')
+  a.close(); b.close()
+  a = await openPlanner('A',device)
+  ok((await a.pending())[0].opId===opId && (await a.list())[0].rev===3,'Повторное открытие базы')
+  ok(!await a.acknowledge(both[1].opId) && await a.acknowledge(opId) && !await a.acknowledge(opId) && (await a.pending()).length===2,'Порядок подтверждений и повтор ответа')
+  let failure
+  const add = IDBObjectStore.prototype.add
+  try {
+    IDBObjectStore.prototype.add = function(...args) {
+      if (this.name==='queue') throw new DOMException('test','QuotaExceededError')
+      return add.apply(this,args)
+    }
+    await a.patch(id,3,{done:true})
+  } catch(e) {failure=e} finally {IDBObjectStore.prototype.add=add}
+  ok(failure?.name==='QuotaExceededError' && !(await a.list())[0].done && (await a.history(id)).length===3 && (await a.pending()).length===2,'Откат при имитации ошибки квоты')
+  for (const patch of [{scope:'private'},{due:'2026-02-30'},{title:' '}]) {
+    const blocked = await a.patch(id,3,patch).then(()=>false,()=>true)
+    ok(blocked,'Отклонено поле '+Object.keys(patch)[0])
+  }
+  ok((await a.remove(id,1)).status==='conflict','Устаревшее удаление')
+  await a.remove(id,3)
+  ok(!(await a.list()).length && (await a.list(true)).length===1,'Корзина')
+  ok((await a.patch(id,3,{done:true})).status==='conflict','Правка удалённой задачи')
+  await a.restore(id,4)
+  ok((await a.list())[0].rev===5 && (await a.patch(id,3,{done:true})).status==='conflict','Восстановление и защита от устаревшей правки')
+  await a.patch(id,5,{done:true})
+  ok((await a.list())[0].doneAt>0 && (await a.history(id)).length===6,'Отметка выполнения и история')
+  sessionStorage.setItem(key,JSON.stringify({device,n,report:output.textContent,
+    ops:(await a.pending()).map(x=>x.opId).join(), conflictId:conflict.conflictId}))
+  restarting = true
+  }
+} catch (e) { output.textContent += 'FAIL '+e+' '+e.stack }
+finally {
+  for (const db of [a,b,c]) db?.close()
+  if (restarting) location.reload()
+  else {
+    sessionStorage.removeItem(key)
+    for (const uid of ['A','B']) indexedDB.deleteDatabase('modo.pilot.v1.'+JSON.stringify([uid,device]))
+  }
+}
+</script>

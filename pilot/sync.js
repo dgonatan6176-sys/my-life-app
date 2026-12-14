@@ -1,0 +1,153 @@
+import {merge} from './planner.mjs'
+
+// A row is also its durable outbox. Only one immutable request per task can be in flight.
+const fields = ['title','due','notes','category','done']
+function diff(a,b) {
+  const d = Object.fromEntries(fields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
+  if ('done' in d) d.doneAt=b.doneAt
+  return d
+}
+const pending = r => !!(r.flight || !r.base || r.deleted!==r.base.deleted_at ||
+  Object.keys(diff(r.base.body,r.body)).length)
+function accept(r,remote) {
+  r.base=remote
+  r.body=remote.body
+  r.deleted=remote.deleted_at
+  r.conflict=null
+}
+function reconcile(r,remote) {
+  if (!r.base || remote.version<=r.base.version) return
+  if (!pending(r)) return accept(r,remote)
+  const {conflicts}=merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]])))
+  if (conflicts.length || remote.deleted_at!==r.base.deleted_at || r.deleted!==r.base.deleted_at) {
+    r.conflict=remote
+    return
+  }
+  const patch=diff(r.base.body,r.body)
+  accept(r,remote)
+  r.body={...remote.body,...patch}
+}
+function prepare(r) {
+  if (!pending(r) || r.conflict) return
+  const action=!r.base?'create':r.deleted!==r.base.deleted_at?(r.deleted?'delete':'restore'):'patch'
+  r.flight={p_task:r.id,p_op:crypto.randomUUID(),p_base:r.base?.version||0,
+    p_shared:r.shared,p_action:action,p_patch:action==='create'?r.body:
+      action==='patch'?diff(r.base.body,r.body):{}}
+}
+export async function connect(uid,rpc,device='primary') {
+  if (!uid) throw Error('identity')
+  const name='modo.cloud.tasks.1.'+JSON.stringify([uid,device])
+  const db=await new Promise((ok,no)=>{
+    const req=indexedDB.open(name,1)
+    req.onupgradeneeded=()=>req.result.createObjectStore('rows',{keyPath:'id'})
+    req.onsuccess=()=>ok(req.result)
+    req.onerror=()=>no(req.error)
+  })
+  db.onversionchange=()=>db.close()
+  function transact(fn) {
+    return new Promise((ok,no)=>{
+      const tx=db.transaction('rows',fn?'readwrite':'readonly')
+      const store=tx.objectStore('rows')
+      const req=store.getAll()
+      let rows,error
+      req.onsuccess=()=>{
+        rows=req.result
+        if (!fn) return
+        try { fn(rows,store) } catch(e) {error=e;tx.abort()}
+      }
+      tx.oncomplete=()=>ok(rows)
+      tx.onabort=()=>no(error||tx.error)
+    })
+  }
+  function edit(row,body,deleted=null,shared=false,decision='') {
+    return transact((rows,store)=>{
+      const r=row?rows.find(v=>v.id===row.id):{id:crypto.randomUUID(),shared}
+      if (!r || r.rev!==row?.rev) throw Error('stale')
+      if (r.conflict) {
+        if (!decision) throw Error('stale')
+        const local=r.body
+        accept(r,r.conflict)
+        if (decision==='local') {
+          r.body=local
+          r.deleted=deleted
+        }
+      } else {
+        r.body=body
+        r.deleted=deleted
+        r.rejected=null
+      }
+      r.rev=crypto.randomUUID()
+      store.put(r)
+    })
+  }
+  async function pull() {
+    const data=await rpc('read',{p_task:null})
+    if (!Array.isArray(data)||data.some(row=>!row?.id||!row.body||!Number.isSafeInteger(row.version))) throw Error('limit')
+    const map=new Map(data.map(row=>[row.id,row]))
+    if(map.size!==data.length)throw Error('limit')
+    await transact((rows,store)=>{
+      for (const r of rows) {
+        const remote=map.get(r.id)
+        map.delete(r.id)
+        if (!remote && r.base) {store.delete(r.id);continue}
+        if (remote && !r.flight && remote.version>(r.conflict||r.base)?.version) {
+          reconcile(r,remote)
+          r.rev=crypto.randomUUID()
+          store.put(r)
+        }
+      }
+      for (const remote of map.values()) {
+        const r={id:remote.id,shared:!!remote.household,rev:crypto.randomUUID()}
+        accept(r,remote)
+        store.add(r)
+      }
+    })
+  }
+  async function sync() {
+    return navigator.locks.request(name,async()=>{
+      await pull()
+      let problem
+      for (const row of await transact()) {
+        if (row.conflict || row.rejected || !pending(row)) continue
+        let sent
+        await transact((rows,store)=>{
+          const r=rows.find(v=>v.id===row.id)
+          if (!r || r.conflict || r.rejected) return
+          if (!r.flight) prepare(r)
+          if (r.flight) {sent=r.flight;store.put(r)}
+        })
+        if (!sent) continue
+        let version,rejected
+        try {
+          version=await rpc('write',sent)
+          if (version!==sent.p_base+1) throw Error('version')
+        } catch(e) {
+          if (!['conflict','forbidden','invalid'].includes(e.message)) throw e
+          if (e.message!=='conflict') {problem=e;rejected=e.message}
+        }
+        await transact((rows,store)=>{
+          const r=rows.find(v=>v.id===row.id)
+          if (r?.flight?.p_op!==sent.p_op) return
+          if (version===sent.p_base+1) {
+            const deleted=sent.p_action==='delete'?(r.deleted||true):null
+            r.base={version,body:{...r.base?.body,...sent.p_patch},deleted_at:deleted}
+          }
+          r.flight=null
+          if(rejected && !r.base && r.body.title===sent.p_patch.title)r.rejected=rejected
+          store.put(r)
+        })
+      }
+      await pull()
+      if (problem) throw problem
+      return transact()
+    })
+  }
+  function discardRejected(id,rev) {
+    return transact((rows,store)=>{
+      const r=rows.find(v=>v.id===id)
+      if(!r||r.rev!==rev||r.base||r.flight||!r.rejected)throw Error('stale')
+      store.delete(id)
+    })
+  }
+  return {edit,sync,list:()=>transact(),close:()=>db.close(),pending,discardRejected}
+}
