@@ -20,6 +20,11 @@
       if(!remove && scope!=='all' && op.scope!==scope){
         scope=op.scope;highlightScope();
       }
+      if(!remove && !op.rev){
+        if(chosenCategory!==op.category)chosenCategory='';
+        if(!inPeriod(op)){period='month';chosenMonth=new Date(op.date+'T12:00:00')}
+        if(filter!==op.type)filter='all';
+      }
       saveFailed=false;
       render();
       closeSheet();
@@ -320,26 +325,138 @@
 
   /* ---------- Расчёты ---------- */
 
+  var catalog=window.ModoCategories, cats=[], period='month', chosenCategory='', from='', to='', controls;
+  var catSeq=0;
+  function catKey(c){return '@'+c.id}
+  function catName(key,detail){
+    if(!catalog||!key.startsWith('@'))return key;
+    var c=cats.find(c=>catKey(c)===key);
+    if(!c)return 'Категория недоступна';
+    return c.title+(detail&&scope==='all'?' · '+label(c.scope):'')+(c.notes==='archived'?' · архив':'');
+  }
+  async function refreshCats(){
+    var ticket=++catSeq, result=await catalog.view();
+    if(ticket!==catSeq)return;
+    cats=result.items;
+    window.dispatchEvent(new Event('modo-category-labels'));
+    render();
+  }
+  function inPeriod(op){
+    if(chosenCategory && op.category!==chosenCategory)return false;
+    if(period==='range')return (!from||op.date>=from)&&(!to||op.date<=to);
+    if(period==='all')return true;
+    return op.date.startsWith(dateKey(monthDate()).slice(0,period==='year'?4:7));
+  }
+  function pick(title,entries,value,change){
+    var select=el('select','field field-select');
+    select.setAttribute('aria-label',title);
+    entries.forEach(([key,name])=>{var option=el('option','',name);option.value=key;select.appendChild(option)});
+    select.value=value;
+    select.addEventListener('change',()=>change(select.value));
+    return select;
+  }
+  function resetList(){shown=PAGE_SIZE;render()}
+  function drawControls(){
+    if(!controls)return;
+    controls.textContent='';
+    var interval=pick('Период',[['month','Месяц'],['year','Год'],['range','Свои даты'],['all','Всё время']],period,value=>{
+      period=value;resetList();
+    });
+    var keys=Array.from(new Set(scoped().map(op=>op.category))).sort((a,b)=>catName(a,true).localeCompare(catName(b,true),'ru'));
+    if(!keys.includes(chosenCategory))chosenCategory='';
+    var byCat=pick('Фильтр по категории',[['','Все категории'],...keys.map(key=>[key,catName(key,true)])],chosenCategory,value=>{
+      chosenCategory=value;resetList();
+    });
+    controls.append(interval,byCat);
+    if(period==='range'){
+      var dates=el('div','');
+      dates.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;grid-column:1/-1';
+      controls.appendChild(dates);
+      ['С','По'].forEach((name,i)=>{
+        var input=el('input','field field-date');
+        input.type='date';input.value=i?to:from;
+        input.setAttribute('aria-label',name);
+        if(i&&from)input.min=from;
+        if(!i&&to)input.max=to;
+        input.addEventListener('change',()=>{
+          if(i)to=input.value;else from=input.value;
+          resetList();
+        });
+        input.style.minWidth='0';dates.appendChild(field(name,input));
+      });
+      if(from&&to&&from>to)controls.appendChild(el('p','field-error','Начало периода позже окончания'));
+    }
+    if(chosenCategory||period!=='month'||chosenMonth||filter!=='all')
+      controls.appendChild(makeButton('Сбросить фильтры','chip',()=>{
+        chosenCategory=from=to='';period='month';chosenMonth=null;filter='all';resetList();
+      }));
+  }
+  function manage(kind='expense',area=scope==='shared'?'shared':'private',archived=false){
+    panelEl.textContent='';
+    panelEl.appendChild(buildSheetHeader('Мои категории'));
+    var box=el('div','sheet-form fin-form');
+    box.append(pick('Вид операции',[['expense','Расходы'],['income','Доходы']],kind,v=>manage(v,area,archived)),
+      pick('Доступ категории',[['private','Личное'],['shared','Общее']],area,v=>manage(kind,v,archived)));
+    box.appendChild(el('p','card-text',area==='shared'?'Оба участника могут использовать и менять эти категории.':'Только для ваших личных операций.'));
+    var msg=el('p','field-error','');msg.setAttribute('role','alert');
+    var busy=false;
+    async function save(c,title,state){
+      if(busy)return;
+      title=title.trim().replace(/\s+/g,' ');
+      if(!title||title.length>40){msg.textContent='Введите название до 40 символов.';return}
+      var same=name=>name.toLowerCase()===title.toLowerCase();
+      if(state==='active'&&(CATEGORIES[kind].some(same)||cats.some(x=>x.scope===area&&x.category===kind&&x.id!==c?.id&&x.notes==='active'&&same(x.title)))){
+        msg.textContent='Такая категория уже есть.';return;
+      }
+      busy=true;
+      try{
+        await catalog.save({...c,scope:area,title,category:kind,notes:state});
+        await refreshCats();
+        if(box.parentNode===panelEl&&!sheetEl.hidden)manage(kind,area,archived);
+      }catch{msg.textContent='Не удалось сохранить. Откройте категории заново.'}
+      finally{busy=false}
+    }
+    function titleField(value){
+      var input=el('input','field');input.type='text';input.maxLength=40;
+      input.placeholder='Название категории';input.value=value;input.setAttribute('aria-label',value?'Название · '+value:'Новая категория');
+      return input;
+    }
+    if(!archived){
+      var fresh=titleField('');
+      box.append(fresh,makeButton('Добавить категорию','btn btn-primary',()=>save(null,fresh.value,'active')));
+    }
+    box.append(msg,makeButton(archived?'К активным категориям':'Архив категорий','chip',()=>manage(kind,area,!archived)));
+    var rows=cats.filter(c=>c.scope===area&&c.category===kind&&(c.notes==='archived')===archived);
+    if(!rows.length)box.appendChild(el('p','card-text',archived?'Архив пуст':'Здесь появятся ваши категории.'));
+    rows.forEach(c=>{
+      var title=titleField(c.title), actions=el('div','chips');
+      actions.append(makeButton('Сохранить','chip',()=>save(c,title.value,c.notes)),
+        makeButton(archived?'Восстановить':'В архив','chip',()=>save(c,archived?title.value:c.title,archived?'active':'archived')));
+      box.append(title,actions);
+    });
+    panelEl.appendChild(box);openSheet();
+  }
+
   var chosenMonth = null;
   function monthDate() { return chosenMonth || new Date(); }
   function monthButton(step) {
     var button = makeButton(step < 0 ? '‹' : '›', 'month-step', function () {
       var date = monthDate();
-      chosenMonth = new Date(date.getFullYear(), date.getMonth() + step, 1, 12);
+      chosenMonth = new Date(date.getFullYear(), date.getMonth() + step*(period==='year'?12:1), 1, 12);
       if (dateKey(chosenMonth).slice(0,7) === dateKey(new Date()).slice(0,7)) chosenMonth = null;
       render();
       summaryEl.querySelectorAll('.month-step')[step < 0 ? 0 : 1].focus({preventScroll:true});
     });
-    button.setAttribute('aria-label', step < 0 ? 'Предыдущий месяц' : 'Следующий месяц');
+    button.setAttribute('aria-label', (step<0?'Предыдущий ':'Следующий ')+(period==='year'?'год':'месяц'));
     return button;
   }
 
   function calcStats() {
-    var monthPrefix = dateKey(monthDate()).slice(0, 7);
+
     var stats = { balance: 0, income: 0, expense: 0, byCategory: Object.create(null) };
     scoped().forEach(function (op) {
       stats.balance += op.type === 'income' ? op.amount : -op.amount;
-      if (op.date.slice(0, 7) !== monthPrefix) {
+      if (!inPeriod(op)) {
         return;
       }
       if (op.type === 'income') {
@@ -354,6 +471,9 @@
 
   function monthTitle() {
     var now = monthDate();
+    if(period==='year')return String(now.getFullYear());
+    if(period==='all')return 'Всё время';
+    if(period==='range')return [from?'с '+formatDate(from):'',to?'по '+formatDate(to):''].filter(Boolean).join(' ')||'Все даты';
     return MONTHS[now.getMonth()] + ' ' + now.getFullYear();
   }
 
@@ -376,22 +496,28 @@
     summaryEl.appendChild(balance);
 
     var month = el('div', 'fin-month');
-    month.appendChild(monthButton(-1));
+    if(period==='month'||period==='year')month.appendChild(monthButton(-1));
     var title = el('strong', '', monthTitle());
     title.setAttribute('aria-live', 'polite');
     month.appendChild(title);
-    month.appendChild(monthButton(1));
+    if(period==='month'||period==='year')month.appendChild(monthButton(1));
     summaryEl.appendChild(month);
     var pair = el('div', 'fin-pair');
     pair.appendChild(buildStat('Доходы', stats.income, 'income'));
     pair.appendChild(buildStat('Расходы', stats.expense, 'expense'));
     summaryEl.appendChild(pair);
+    var net=stats.income-stats.expense;
+    summaryEl.appendChild(el('p','fin-label','Итог за период · '+(net<0?'−':'')+formatMoney(net)));
   }
 
   /* ---------- Диаграмма расходов по категориям ---------- */
 
   function categoryColor(name) {
-    return CATEGORY_COLORS[name] || FALLBACK_COLOR;
+    if(name.startsWith('@')){
+      var tones=['#554c45','#897364','#ac9a8e','#6d6962','#b4ada1','#958a79','#786357'];
+      return tones[parseInt(name.slice(1,7),16)%tones.length]||FALLBACK_COLOR;
+    }
+    return Object.hasOwn(CATEGORY_COLORS,name)?CATEGORY_COLORS[name]:FALLBACK_COLOR;
   }
 
   function buildDonut(items, total) {
@@ -457,7 +583,7 @@
     });
 
     if (items.length === 0) {
-      chartEl.appendChild(el('p', 'card-text', 'В этом месяце расходов пока нет.'));
+      chartEl.appendChild(el('p', 'card-text', 'За выбранный период расходов нет.'));
       return;
     }
 
@@ -475,7 +601,7 @@
       var swatch = el('span', 'legend-swatch');
       swatch.style.background = categoryColor(item.name);
       row.appendChild(swatch);
-      row.appendChild(el('span', 'legend-name', item.name));
+      row.appendChild(el('span', 'legend-name', catName(item.name,true)));
       row.appendChild(el('span', 'legend-sum', formatMoney(item.sum)));
       row.appendChild(el('span', 'legend-pct', percentText(item.sum, stats.expense)));
       legend.appendChild(row);
@@ -503,7 +629,7 @@
   function visibleOps() {
     return scoped()
       .filter(function (op) {
-        return filter === 'all' || op.type === filter;
+        return inPeriod(op) && (filter === 'all' || op.type === filter);
       })
       .sort(function (a, b) {
         if (a.date !== b.date) {
@@ -524,9 +650,9 @@
     info.type = 'button';
     info.setAttribute(
       'aria-label',
-      (op.type === 'income' ? 'Доход ' : 'Расход ') + formatMoney(op.amount) + ', ' + op.category + ', ' + formatDate(op.date)
+      (op.type === 'income' ? 'Доход ' : 'Расход ') + formatMoney(op.amount) + ', ' + catName(op.category) + ', ' + formatDate(op.date)
     );
-    info.appendChild(el('span', 'task-title', op.category));
+    info.appendChild(el('span', 'task-title', catName(op.category)));
     var sub = (cloud?label(op.scope)+' · ':'') + formatDate(op.date) + (op.notes ? ' · ' + op.notes.replace(/\s+/g, ' ') : '');
     info.appendChild(el('span', 'task-due fin-sub', sub));
     info.addEventListener('click', function () {
@@ -542,6 +668,7 @@
   }
 
   function emptyText() {
+    if(scoped().length&&!scoped().some(inPeriod))return ['Нет операций за период','Измените период или категорию.'];
     if (scoped().length === 0) {
       return ['Пока нет операций', 'Нажмите кнопку «плюс» вверху, чтобы добавить первую.'];
     }
@@ -588,6 +715,7 @@
   }
 
   function render() {
+    drawControls();
     var stats = calcStats();
     renderSummary(stats);
     renderChart(stats);
@@ -692,12 +820,15 @@
     function fillCategories(selected) {
       category.textContent = '';
       var list = CATEGORIES[type].slice();
+      var area=access?.value||op?.scope||'private';
+      cats.filter(c=>c.category===type&&c.scope===area&&c.notes==='active').forEach(c=>list.push(catKey(c)));
       if (selected && list.indexOf(selected) === -1) {
         list.push(selected); // категория, которой нет в списке (например, из старых данных)
       }
       list.forEach(function (name) {
-        var option = el('option', '', name);
+        var option = el('option', '', catName(name));
         option.value = name;
+        if(catalog&&name.startsWith('@')&&!cats.some(c=>catKey(c)===name&&c.notes==='active'))option.disabled=true;
         category.appendChild(option);
       });
       category.value = selected && list.indexOf(selected) !== -1 ? selected : list[0];
@@ -759,6 +890,10 @@
       }
       if(cloud){
         if(submit.disabled)return;
+        if(catalog&&category.value.startsWith('@')&&!(op&&category.value===op.category&&type===op.type)&&
+          !cats.some(c=>catKey(c)===category.value&&c.scope===access.value&&c.category===type&&c.notes==='active')){
+          saveError.textContent='Категория недоступна. Выберите другую.';saveError.hidden=false;fillCategories(null);return;
+        }
         submit.disabled=true;
         var entry=Object.assign({},op||{scope:access.value,createdAt:Date.now()},
           {type:type,amount:kop,category:category.value,date:date.value,notes:notes.value.trim()});
@@ -816,7 +951,10 @@
       form.appendChild(field('Доступ',access));
       var hint=el('p','card-text');
       function explain(){ hint.textContent=access.value==='shared'?'Оба участника смогут видеть, менять и удалять операцию.':'Операция видна только вам.'; }
-      access.addEventListener('change',explain);explain();
+      access.addEventListener('change',()=>{
+        explain();
+        fillCategories(CATEGORIES[type].includes(category.value)?category.value:null);
+      });explain();
       form.appendChild(hint);
     }
     form.appendChild(typeSwitch);
@@ -881,7 +1019,7 @@
     }
 
     panelEl.textContent = '';
-    var head = buildSheetHeader(formatSigned(op.amount, op.type), (op.type === 'income' ? 'Доход' : 'Расход') + ' · ' + op.category);
+    var head = buildSheetHeader(formatSigned(op.amount, op.type), (op.type === 'income' ? 'Доход' : 'Расход') + ' · ' + catName(op.category));
     head.querySelector('.sheet-title').classList.add('fin-detail-amount', 'is-' + op.type);
     panelEl.appendChild(head);
 
@@ -922,6 +1060,17 @@
     highlightScope=highlight;highlight();summaryEl.before(group);
     window.addEventListener('modo-finance-change',refresh);
     await refresh();
+  }
+  controls=el('div','');
+  controls.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin:12px 0';
+  summaryEl.before(controls);
+  if(catalog){
+    window.ModoCategoryName=catName;
+    var tools=document.getElementById('fin-category-tools');
+    tools.className='chips';
+    tools.appendChild(makeButton('Мои категории','chip',()=>manage()));
+    window.addEventListener('modo-categories-change',refreshCats);
+    await refreshCats();
   }
   addBtn.addEventListener('click', function () {
     openEditor(null);
