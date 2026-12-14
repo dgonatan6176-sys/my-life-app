@@ -32,11 +32,11 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
 <form novalidate autocomplete="off">
 <div id="address"><label for="mail">Электронная почта</label><input id="mail" type="email" autocomplete="username" autocapitalize="none" placeholder="name@example.com" required>
 </div><div id="pass"><label for="secret">Пароль</label><div class="box"><input id="secret" type="password" autocomplete="current-password" placeholder="Введите пароль" required><button type="button" id="eye" aria-label="Показать пароль"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3L21 21" visibility="hidden"/></svg></button></div></div>
-<div hidden id="again"><label for="confirm">Повторите пароль</label><input type="password" id="confirm" autocomplete="new-password"></div><div hidden id="linkBlock"><label for="linkInput">Ссылка из письма</label>
-<input id="linkInput" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Вставьте ссылку"></div>
+<div hidden id="again"><label for="confirm">Повторите пароль</label><input type="password" id="confirm" autocomplete="new-password"></div><div hidden id="codeBlock"><label for="otp">Код из письма</label>
+<input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" placeholder="Введите код" maxlength="16"></div>
 <p role="status" id="msg"></p>
 <button id="submit"><span id="action">Войти</span><svg width="21" height="21" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-<button type="button" id="mode">Забыли пароль?</button></form></main><footer>Доступ только по приглашению</footer>
+<button type="button" id="mode">Забыли пароль?</button><button id="invite" type="button" style="display:block;margin:0 auto;font-size:14px">У меня есть приглашение</button></form></main><footer>Доступ только по приглашению</footer>
 `;
   const by=id=>root.getElementById(id);
   const endpoint='https://npnuaogzekglcefjsksl.supabase.co/auth/v1';
@@ -62,15 +62,16 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   }
   function screen(next,hint=''){
     mode=next;
-    const change=next==='change', reset=next==='reset', link=next==='link';
-    by('linkBlock').hidden=!link;
-    by('linkInput').value='';
-    by('title').textContent=link?'Проверьте почту':change?'Создайте пароль':reset?'Восстановление пароля':'Вход в MODO';
-    by('action').textContent=link?'Проверить ссылку':change?'Сохранить пароль':reset?'Отправить ссылку':'Войти';
+    const change=next==='change', reset=next==='reset', code=next==='recovery'||next==='invite';
+    by('codeBlock').hidden=!code;
+    by('invite').hidden=next!=='login';
+    by('otp').value='';
+    by('title').textContent=code?(next==='invite'?'Приглашение':'Проверьте почту'):change?'Создайте пароль':reset?'Восстановление пароля':'Вход в MODO';
+    by('action').textContent=code?'Подтвердить код':change?'Сохранить пароль':reset?'Получить код':'Войти';
     by('mode').textContent=next==='login'?'Забыли пароль?':'Вернуться ко входу';
-    by('address').hidden=change||link;
+    by('address').hidden=change;
     by('again').hidden=!change;
-    by('pass').hidden=reset||link;
+    by('pass').hidden=reset||code;
     password.autocomplete=change?'new-password':'current-password';
     password.value=by('confirm').value='';
     reveal(false);
@@ -183,16 +184,13 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   function savedDraft(){
     try{const d=JSON.parse(sessionStorage.getItem(draftKey));return d?.until>Date.now()?d.token:null}catch{return null}
   }
-  function recoveryToken(value){
-    try{
-      const u=new URL(value.trim());
-      if(u.origin!=='https://npnuaogzekglcefjsksl.supabase.co'||u.pathname!=='/auth/v1/verify'||
-        u.username||u.password||u.searchParams.get('type')!=='recovery')return null;
-      return u.searchParams.get('token')||null;
-    }catch{return null}
-  }
+  by('invite').onclick=()=>{
+    clearDraft();
+    screen('invite','Укажите почту и код из приглашения MODO.');
+  };
   by('mode').onclick=()=>{
     clearDraft();
+    sessionStorage.removeItem('modo.codeEmail');
     if(mode==='login') screen('reset','Укажите почту, с которой вы входите в MODO.');
     else screen('login');
   };
@@ -201,15 +199,15 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     if(e.status>=500)return 'Сервис временно недоступен. Попробуйте позже.';
     if(!e.status)return 'Проверьте подключение и доступ браузера к хранилищу.';
     if(mode==='change')return 'Не удалось сохранить пароль. Проверьте срок действия ссылки и выберите другой пароль.';
-    if(mode==='link')return 'Ссылка уже использована или недействительна. Запросите новое письмо.';
+    if(mode==='recovery'||mode==='invite')return 'Код не подошёл или истёк. Проверьте адрес и последнее письмо.';
     if(mode==='reset')return 'Не удалось отправить письмо. Попробуйте позже.';
-    return 'Проверьте почту и пароль. Для первого входа нужна ссылка из приглашения.';
+    return 'Проверьте почту и пароль. Для первого входа нужен код из приглашения.';
   }
   root.querySelector('form').onsubmit=async event=>{
     event.preventDefault();
     if(by('submit').disabled)return;
     const address=email.value.trim();
-    if(['login','reset'].includes(mode)&&!email.validity.valid){message.textContent='Проверьте адрес электронной почты.';email.focus();return}
+    if(mode!=='change'&&!email.validity.valid){message.textContent='Проверьте адрес электронной почты.';email.focus();return}
     if(['login','change'].includes(mode)&&!password.value){message.textContent='Введите пароль.';password.focus();return}
     if(mode==='change'&&password.value.length<8){message.textContent='Используйте не менее 8 символов.';return}
     if(mode==='change'&&password.value!==by('confirm').value){message.textContent='Пароли не совпадают.';return}
@@ -217,15 +215,17 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     try{
       if(mode==='reset'){
         await api('/recover',{email:address});
-        screen('link','В новом письме удерживайте «Reset password», скопируйте ссылку и вставьте её выше. Не пересылайте её другим.');
-      }else if(mode==='link'){
-        const token=recoveryToken(by('linkInput').value);
-        by('linkInput').value='';
-        if(!token){message.textContent='Нужна прямая ссылка Reset password из нового письма Supabase.';return}
-        const result=await api('/verify',{token_hash:token,type:'recovery'});
+        screen('recovery','Введите код из нового письма MODO. Никому его не сообщайте.');
+        try{sessionStorage.setItem('modo.codeEmail',address)}catch{}
+      }else if(mode==='recovery'||mode==='invite'){
+        const token=by('otp').value.replace(/\s/g,'');
+        if(!/^\d{6,10}$/.test(token)){message.textContent='Введите все цифры кода из письма.';return}
+        const result=await api('/verify',{email:address,token,type:mode});
+        by('otp').value='';
         if(!result.access_token||!result.user?.email||result.user.email.toLowerCase()!==address.toLowerCase()){
-          message.textContent='Ссылка не соответствует указанной почте.';return;
+          message.textContent='Проверьте адрес электронной почты.';return;
         }
+        try{sessionStorage.removeItem('modo.codeEmail')}catch{}
         remember(result.access_token);
         beginChange(result.access_token,result.user);
       }else if(mode==='change'){
@@ -253,8 +253,14 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       const user=await api('/user',null,pending);
       beginChange(pending,user);
     }else if(fragment.has('error')||fragment.has('error_code')){
-      screen('reset','Эта ссылка больше не работает. Введите почту и запросите новое письмо.');
+      screen('reset','Эта ссылка больше не работает. Запросите код на свою почту.');
     }else{
+      const lastAddress=sessionStorage.getItem('modo.codeEmail');
+      if(lastAddress&&!read()?.refresh){
+        email.value=lastAddress;
+        screen('recovery','Введите код из последнего письма MODO.');
+        return;
+      }
       const notice=sessionStorage.getItem('modo.logoutNotice');
       sessionStorage.removeItem('modo.logoutNotice');
       screen('login',notice||'');
