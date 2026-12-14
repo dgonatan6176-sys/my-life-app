@@ -1,7 +1,11 @@
 name: Publish MODO and staging
 on:
   push:
-    branches: [main, staging]
+    branches: [main]
+  workflow_run:
+    workflows: [Check MODO staging]
+    branches: [staging]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
