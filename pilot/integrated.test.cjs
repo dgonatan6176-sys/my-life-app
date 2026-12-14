@@ -23,6 +23,71 @@ class Node {
   find(fn){if(fn(this))return this;for(const c of this.children){const found=c.find(fn);if(found)return found}}
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
+async function financeUI(){
+  const window=new Node(),document=new Node(),nodes={}
+  document.createElement=t=>new Node(t)
+  document.createElementNS=(_,t)=>new Node(t)
+  document.getElementById=k=>nodes[k]??=document.appendChild(new Node(k))
+  document.querySelector=k=>document.getElementById(k)
+  document.getElementById('sheet').hidden=true
+  const year=new Date().getFullYear()
+  const operations=[['@abcdef','01-01',1234],['Прочее','12-31',1000],['@abcdef','12-31',700]]
+    .map(([category,day,amount],i)=>({id:i+1,category,date:(i===2?year-1:year)+'-'+day,amount,type:'expense',scope:'shared'}))
+  const data=[{id:'abcdef',title:'Дача',notes:'active',scope:'shared',category:'expense'}]
+  window.ModoCategories={view:async()=>({items:structuredClone(data)}),save:async c=>{
+    if(c.id)Object.assign(data.find(x=>x.id===c.id),c)
+    else data.push({...c,id:'bcdefa'})
+  }}
+  const view=async()=>({items:structuredClone(operations)})
+  window.ModoFinance={view,read:view,guard:{active:false}}
+  await vm.runInNewContext(source('../finance.js'),{window,document,Event})
+  const by=name=>document.find(n=>n['aria-label']===name)
+  const select=(name,value)=>{const n=by(name);n.value=value;n.dispatchEvent(new Event('change'))}
+  const click=async title=>{await document.find(n=>n.tag==='button'&&n.text===title).handlers.click[0]();await tick()}
+  return {by,select,click,nodes,data,year}
+}
+test('Year, inclusive dates and category filter recalculate chart without changing balance',async()=>{
+  const {select,nodes,year}=await financeUI()
+  select('Период','year')
+  assert.match(nodes['fin-chart'].textContent,/22,34/)
+  select('Фильтр по категории','@abcdef')
+  assert.match(nodes['fin-chart'].textContent,/12,34/)
+  select('Период','all')
+  assert.match(nodes['fin-chart'].textContent,/19,34/)
+  select('Период','range')
+  select('С',year+'-01-01');select('По',year+'-01-01')
+  assert.match(nodes['fin-chart'].textContent,/12,34/)
+  assert.match(nodes['fin-summary'].textContent,/29,34/)
+  assert.doesNotMatch(nodes['fin-list'].textContent,/Прочее/)
+})
+test('Custom categories keep links across rename, archive and restore, separated by access',async()=>{
+  const {by,select,click,nodes,data}=await financeUI()
+  select('Период','all')
+  await click('Мои категории')
+  by('Новая категория').value='Кофе'
+  await click('Добавить категорию')
+  assert.equal(data[1].scope,'private')
+  select('Доступ категории','shared')
+  by('Название · Дача').value='Сад'
+  await click('Сохранить')
+  assert.match(nodes['fin-chart'].textContent,/Сад/)
+  await click('В архив')
+  assert.match(nodes['fin-list'].textContent,/Сад · архив/)
+  assert.match(nodes['fin-chart'].textContent,/19,34/)
+  nodes['fin-add'].click()
+  assert.match(by('Категория').textContent,/Кофе/)
+  select('Доступ','shared')
+  assert.doesNotMatch(by('Категория').textContent,/Кофе|Сад/)
+  await click('Мои категории')
+  select('Доступ категории','shared')
+  await click('Архив категорий')
+  await click('Восстановить')
+  nodes['fin-add'].click()
+  select('Доступ','shared')
+  assert.match(by('Категория').textContent,/Сад/)
+  select('Доступ','private')
+  assert.doesNotMatch(by('Категория').textContent,/Сад/)
+})
 test('Cloud finance keeps kopecks, separates scope and never touches legacy data',async()=>{
   const window=new Node(),document=new Node(),nodes={}
   document.createElement=t=>new Node(t)
