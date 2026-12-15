@@ -23,7 +23,7 @@ class Node {
   find(fn){if(fn(this))return this;for(const c of this.children){const found=c.find(fn);if(found)return found}}
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
-async function financeUI(){
+async function financeUI(seriesApi){
   const window=new Node(),document=new Node(),nodes={}
   document.createElement=t=>new Node(t)
   document.createElementNS=(_,t)=>new Node(t)
@@ -44,13 +44,80 @@ async function financeUI(){
     else budgets.push({...p,id:budgets.length+1})
   }}
   const view=async()=>({items:structuredClone(operations)})
-  window.ModoFinance={view,read:view,guard:{active:false}}
-  await vm.runInNewContext(source('../finance.js'),{window,document,Event})
+  window.ModoFinance={view,read:view,guard:{active:false},sync:async()=>window.dispatchEvent(new Event('modo-finance-change'))}
+  window.ModoSeries=seriesApi
+  await vm.runInNewContext(source('../finance.js'),{window,document,Event,crypto:require('node:crypto'),setInterval(){}})
   const by=name=>document.find(n=>n['aria-label']===name)
   const select=(name,value)=>{const n=by(name);n.value=value;n.dispatchEvent(new Event('change'))}
   const click=async title=>{const btn=document.find(n=>n.tag==='button'&&n.text===title);await btn.handlers.click[0].call(btn);await tick()}
-  return {by,select,click,nodes,data,year,budgets,operations,window}
+  return {by,select,click,nodes,data,year,budgets,operations,window,document}
 }
+test('Unavailable scheduling keeps ordinary finance available and retries on reconnect',async()=>{
+  let up=false
+  const ui=await financeUI(async()=>{
+    if(!up)throw Error('unavailable')
+    return {today:'2026-12-15',items:[]}
+  })
+  await tick()
+  const section=ui.document.find(n=>n.tag==='details'&&n.textContent.includes('По расписанию'))
+  assert.equal(section.hidden,true)
+  assert.match(ui.nodes['fin-summary'].textContent,/29,34/)
+  up=true
+  ui.window.dispatchEvent(new Event('online'))
+  await tick()
+  assert.equal(section.hidden,false)
+})
+test('Schedule stays outside totals until confirmation, one-off changes never edit the template',async()=>{
+  const calls=[],items=[]
+  let operations
+  const api=async(action,p)=>{
+    assert.equal(action,'manage')
+    if(p.p_action){
+      calls.push(p)
+      if(p.p_action==='create')items.push({...p.p_body,id:p.p_id,scope:p.p_shared?'shared':'private',version:1})
+      if(p.p_action==='confirm'){
+        operations.push({...p.p_body,scope:items[0].scope,id:'posted'})
+        items[0].date='2027-01-31';items[0].version++
+      }
+    }
+    return {today:'2026-12-31',items:structuredClone(items)}
+  }
+  const ui=await financeUI(api)
+  operations=ui.operations
+  const {nodes,click,select,by,document}=ui
+  const submit=async()=>{await nodes['sheet-panel'].find(n=>n.tag==='form').handlers.submit[0](new Event('submit'));await tick()}
+  const before=nodes['fin-summary'].textContent
+  await click('+ Расписание')
+  select('Доступ','shared')
+  by('Сумма в рублях').value='115,23'
+  by('Дата').value='2026-12-31'
+  by('Окончание').value='2026-12-20'
+  await submit()
+  assert.equal(calls.length,0)
+  by('Окончание').value=''
+  await submit()
+  assert.equal(items[0].freq,'month')
+  assert.equal(items[0].scope,'shared')
+  assert.equal(nodes['fin-summary'].textContent,before)
+  await click('Проверить и подтвердить')
+  assert.equal(by('Дата').disabled,true)
+  by('Сумма в рублях').value='110'
+  await submit()
+  assert.equal(calls[1].p_action,'confirm')
+  assert.equal(calls[1].p_version,1)
+  assert.equal(operations.at(-1).amount,11000)
+  assert.equal(items[0].amount,11523)
+  assert.notEqual(nodes['fin-summary'].textContent,before)
+  assert.equal(document.find(n=>n.text==='Проверить и подтвердить'),undefined)
+  await click('Расписание')
+  assert.equal(by('Сумма в рублях').value,'115,23')
+  assert.equal(by('Дата').value,'2027-01-31')
+  select('Повторять','week')
+  await submit()
+  assert.equal(calls[2].p_action,'edit')
+  assert.equal(calls[2].p_body.freq,'week')
+  assert.equal(operations.length,4)
+})
 test('Monthly budgets, scope isolation, automatic goals and persistent adjustment',async()=>{
   const {by,select,click,nodes,year,budgets,operations,window}=await financeUI()
   const sheet=nodes['sheet-panel']
