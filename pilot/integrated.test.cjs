@@ -38,14 +38,73 @@ async function financeUI(){
     if(c.id)Object.assign(data.find(x=>x.id===c.id),c)
     else data.push({...c,id:'bcdefa'})
   }}
+  const budgets=[]
+  window.ModoPlans={view:async()=>({items:structuredClone(budgets)}),save:async p=>{
+    if(p.id)Object.assign(budgets.find(x=>x.id===p.id),p)
+    else budgets.push({...p,id:budgets.length+1})
+  }}
   const view=async()=>({items:structuredClone(operations)})
   window.ModoFinance={view,read:view,guard:{active:false}}
   await vm.runInNewContext(source('../finance.js'),{window,document,Event})
   const by=name=>document.find(n=>n['aria-label']===name)
   const select=(name,value)=>{const n=by(name);n.value=value;n.dispatchEvent(new Event('change'))}
-  const click=async title=>{await document.find(n=>n.tag==='button'&&n.text===title).handlers.click[0]();await tick()}
-  return {by,select,click,nodes,data,year}
+  const click=async title=>{const btn=document.find(n=>n.tag==='button'&&n.text===title);await btn.handlers.click[0].call(btn);await tick()}
+  return {by,select,click,nodes,data,year,budgets,operations,window}
 }
+test('Monthly budgets, scope isolation, automatic goals and persistent adjustment',async()=>{
+  const {by,select,click,nodes,year,budgets,operations,window}=await financeUI()
+  const sheet=nodes['sheet-panel']
+  async function submit(){
+    const form=sheet.find(n=>n.tag==='form')
+    await form.handlers.submit[0](new Event('submit'));await tick()
+  }
+  for(const name of ['','@abcdef','@abcdef']){
+    await click('+ Бюджет')
+    select('Доступ плана','shared')
+    by('Лимит, ₽').value=name?'15':'10'
+    by('Месяц бюджета').value=year+'-01'
+    select('Расчёт',name)
+    await submit()
+  }
+  assert.match(nodes['fin-plans'].textContent,/Превышение на 2,34/)
+  assert.match(nodes['fin-plans'].textContent,/Осталось 2,66/)
+  assert.equal(budgets.length,2)
+  assert.match(sheet.textContent,/Лимит на этот месяц уже есть/)
+  await click('Отмена')
+  operations.push({scope:'private',date:year+'-01-01',type:'income',category:'Зарплата',amount:5000},
+    {scope:'private',date:year+'-01-01',type:'expense',category:'Прочее',amount:900},
+    {scope:'shared',date:year+'-01-01',type:'income',category:'Зарплата',amount:7000})
+  window.dispatchEvent(new Event('modo-finance-change'));await tick()
+  for(const name of ['По категории','По разнице']){
+    await click('+ Цель')
+    by('Название цели').value=name
+    by('Целевая сумма, ₽').value='100'
+    by('Начало').value=year+'-01-01'
+    by('Срок').value=year+'-12-31'
+    if(name==='По категории')select('Расчёт','Зарплата')
+    by('Ручная поправка, ₽').value='3,45'
+    await submit()
+  }
+  assert.match(nodes['fin-plans'].textContent,/53,45/)
+  assert.match(nodes['fin-plans'].textContent,/44,45/)
+  operations[3].amount=6000
+  window.dispatchEvent(new Event('modo-finance-change'));await tick()
+  assert.match(nodes['fin-plans'].textContent,/63,45/)
+  assert.match(nodes['fin-plans'].textContent,/54,45/)
+  assert.equal(budgets[2].offset,345)
+  await click('В архив')
+  assert.equal(budgets[0].archived,true)
+  await click('Архив')
+  await click('Восстановить')
+  assert.equal(budgets[0].archived,false)
+})
+test('Simultaneous changes to a plan require conflict resolution',async()=>{
+  const {reconcile}=await import('./sync.js')
+  const body={type:'goal',amount:10000,offset:500,archived:false,notes:'Дом',date:'2026-01-01',due:'2027-01-01',category:''}
+  const row={base:{version:1,body,deleted_at:null},body:{...body,offset:900},deleted:null}
+  reconcile(row,{version:2,body:{...body,amount:20000},deleted_at:null})
+  assert.ok(row.conflict)
+})
 test('Year, inclusive dates and category filter recalculate chart without changing balance',async()=>{
   const {select,nodes,year}=await financeUI()
   select('Период','year')
