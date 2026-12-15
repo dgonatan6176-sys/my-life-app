@@ -437,6 +437,159 @@
     panelEl.appendChild(box);openSheet();
   }
 
+  var planRepo=window.ModoPlans, plans=[], planSeq=0, planBox, planArchive=false;
+  var planMonth=dateKey(new Date()).slice(0,7);
+  function planTotal(p){
+    var today=dateKey(new Date());
+    return ops.reduce((sum,o)=>{
+      if(o.scope!==p.scope || (p.category && p.category!==o.category))return sum;
+      if(p.type==='budget')return o.type==='expense'&&o.date.slice(0,7)===p.date.slice(0,7)?sum+o.amount:sum;
+      if(o.date<p.date||o.date>p.due||o.date>today)return sum;
+      if(o.type==='income')return sum+o.amount;
+      return p.category?sum:sum-o.amount;
+    },0);
+  }
+  function signedMoney(value){return (value<0?'−':'')+formatMoney(value)}
+  async function refreshPlans(){
+    var seq=++planSeq,result=await planRepo.view();
+    if(seq!==planSeq)return;
+    plans=result.items;drawPlans();
+  }
+  function planCard(p){
+    var goal=p.type==='goal', total=planTotal(p), amount=total+p.offset, left=p.amount-amount;
+    var pct=amount/p.amount*100;
+    var card=el('section','glass-card');
+    card.style.cssText='padding:16px;display:grid;gap:9px;overflow-wrap:anywhere';
+    var name=p.category?catName(p.category):goal?'Доходы минус расходы':'Все расходы';
+    var today=dateKey(new Date());
+    var status=left<=0?'Цель достигнута':today>p.due?'Срок прошёл':today<p.date?'Ещё не начата':'Осталось накопить';
+    var heading=el('p','card-title',goal?p.notes:name);
+    var sub=label(p.scope)+(goal?' · '+name+' · до '+formatDate(p.due):' · '+p.date.slice(0,7));
+    var value=el('p','card-text',signedMoney(amount)+' из '+formatMoney(p.amount)+' · '+pct.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%');
+    var track=el('div',''),fill=el('div','');
+    track.style.cssText='height:7px;border-radius:6px;background:rgba(128,120,110,.17);overflow:hidden';
+    fill.style.cssText='height:100%;border-radius:inherit;background:currentColor;opacity:.65;width:'+Math.max(0,Math.min(100,pct))+'%';
+    track.appendChild(fill);
+    var text=goal?status+(left>0?' · '+formatMoney(left):''):(left<0?'Превышение на ':'Осталось ')+formatMoney(left);
+    card.append(heading,el('p','card-text',sub),value,track,el('p','card-title',text));
+    if(goal&&p.offset)card.appendChild(el('p','card-text','По операциям '+signedMoney(total)+' · поправка '+signedMoney(p.offset)));
+    var actions=el('div','chips');
+    var feedback=el('p','field-error','');feedback.hidden=true;
+    if(!p.archived)actions.appendChild(makeButton('Изменить','chip',()=>planEditor(p.type,p)));
+    actions.appendChild(makeButton(p.archived?'Восстановить':'В архив','chip',async function(){
+      this.disabled=true;
+      try{await savePlan({...p,archived:!p.archived})}
+      catch(e){feedback.hidden=false;feedback.textContent=planError(e)}
+      finally{this.disabled=false}
+    }));
+    card.append(actions,feedback);return card;
+  }
+  function drawPlans(){
+    if(!planBox)return;
+    planBox.replaceChildren();
+    var list=plans.filter(p=>(scope==='all'||scope===p.scope)&&p.archived===planArchive);
+    var when=el('div','fin-month');
+    function step(n){
+      var d=new Date(planMonth+'-01T12:00:00');d.setMonth(d.getMonth()+n);
+      planMonth=dateKey(d).slice(0,7);drawPlans();
+    }
+    var d=new Date(planMonth+'-01T12:00:00');
+    var prev=makeButton('‹','month-step',()=>step(-1)),next=makeButton('›','month-step',()=>step(1));
+    prev.setAttribute('aria-label','Предыдущий месяц бюджета');next.setAttribute('aria-label','Следующий месяц бюджета');
+    when.append(prev,el('strong','',MONTHS[d.getMonth()]+' '+d.getFullYear()),next);
+    var top=el('div','chips');
+    if(!planArchive)top.append(makeButton('+ Бюджет','chip',()=>planEditor('budget')),makeButton('+ Цель','chip',()=>planEditor('goal')));
+    top.appendChild(makeButton(planArchive?'Активные':'Архив','chip',()=>{planArchive=!planArchive;drawPlans()}));
+    planBox.append(top,el('p','card-title','Бюджеты'),when);
+    var budgets=list.filter(p=>p.type==='budget'&&p.date.startsWith(planMonth)).sort((a,b)=>Number(!!a.category)-Number(!!b.category));
+    if(!budgets.length)planBox.appendChild(el('p','card-text',planArchive?'За месяц нет архивных лимитов.':'На этот месяц лимитов нет.'));
+    budgets.forEach(p=>planBox.appendChild(planCard(p)));
+    planBox.appendChild(el('p','card-title','Цели'));
+    var goals=list.filter(p=>p.type==='goal').sort((a,b)=>a.due.localeCompare(b.due));
+    if(!goals.length)planBox.appendChild(el('p','card-text',planArchive?'Архив целей пуст.':'Целей пока нет.'));
+    goals.forEach(p=>planBox.appendChild(planCard(p)));
+  }
+  function planError(e){
+    return e.message==='duplicate'?'Лимит на этот месяц уже есть. Измените его в списке.':'Не удалось сохранить. Откройте запись заново.';
+  }
+  async function savePlan(p){
+    if(!p.archived&&p.type==='budget'&&plans.some(x=>x.id!==p.id&&!x.archived&&x.type===p.type&&x.date===p.date&&x.scope===p.scope&&x.category===p.category))throw Error('duplicate');
+    await planRepo.save(p);
+    if(!p.archived){
+      planArchive=false;
+      if(scope!=='all'&&scope!==p.scope){scope=p.scope;highlightScope()}
+      if(p.type==='budget')planMonth=p.date.slice(0,7);
+    }
+    await refreshPlans();render();
+  }
+  function planEditor(type,p){
+    var goal=type==='goal', area=p?.scope||(scope==='shared'?'shared':'private');
+    panelEl.textContent='';
+    panelEl.appendChild(buildSheetHeader((p?'Изменить ':'Создать ')+(goal?'цель':'бюджет')));
+    var form=el('form','sheet-form fin-form');form.noValidate=true;
+    function input(name,value,kind='text'){
+      var node=el('input','field');node.type=kind;node.value=value;
+      node.setAttribute('aria-label',name);
+      if(name.includes('₽'))node.setAttribute('inputmode','decimal');
+      form.appendChild(field(name,node));return node;
+    }
+    var access=pick('Доступ плана',[['private','Личное'],['shared','Общее']],area,v=>{area=v;options('');preview()});
+    access.disabled=!!p;
+    form.appendChild(field('Доступ',access));
+    var hint=el('p','card-text','');form.appendChild(hint);
+    var title=goal?input('Название цели',p?.notes||''):null;
+    if(goal)title.maxLength=60;
+    var amount=input(goal?'Целевая сумма, ₽':'Лимит, ₽',p?amountForInput(p.amount):'');
+    var start=input(goal?'Начало':'Месяц бюджета',goal?(p?.date||dateKey(new Date())):(p?.date.slice(0,7)||planMonth),goal?'date':'month');
+    if(!goal&&p)start.disabled=true;
+    var due=goal?input('Срок',p?.due||'','date'):null;
+    var slot=el('div',''),category;
+    form.appendChild(slot);
+    function options(current){
+      hint.textContent=area==='shared'?'Оба участника видят и меняют план. Учитываются только общие операции.':'Учитываются только ваши личные операции.';
+      var kind=goal?'income':'expense';
+      var keys=CATEGORIES[kind].concat(cats.filter(c=>c.scope===area&&c.category===kind&&c.notes==='active').map(catKey));
+      if(current&&!keys.includes(current))keys.push(current);
+      category=pick('Расчёт',[['',goal?'Доходы минус расходы':'Все расходы'],...keys.map(k=>[k,(goal?'Доходы · ':'')+catName(k)])],current,preview);
+      category.disabled=!!p&&!goal;
+      slot.replaceChildren(field(goal?'Способ расчёта':'Категория расходов',category));
+    }
+    options(p?.category||'');
+    var adjustment=goal?input('Ручная поправка, ₽',amountForInput(Math.abs(p?.offset||0))):null;
+    var minus;
+    if(goal){
+      minus=pick('Направление поправки',[['plus','Прибавить'],['minus','Вычесть']],p?.offset<0?'minus':'plus',preview);
+      form.appendChild(minus);
+    }
+    var info=el('p','card-text','');form.appendChild(info);
+    function data(){
+      var offset=goal?(!adjustment.value.trim()||/^0+([,.]0{1,2})?$/.test(adjustment.value.trim())?0:parseAmount(adjustment.value)):0;
+      return {...p,scope:area,type,notes:goal?title.value.trim():'',amount:parseAmount(amount.value),date:goal?start.value:start.value+'-01',due:goal?due.value:'',category:category.value,offset:offset===null?null:(minus?.value==='minus'?-offset:offset),archived:false};
+    }
+    function preview(){
+      var draft=data();
+      info.textContent=goal?'Учитываются операции с даты начала по срок цели включительно, без будущих дат. Поправка сохранится при пересчёте.':'Расходы категории уже входят в расходы месяца.';
+      if(goal&&draft.due&&draft.date&&draft.offset!==null)info.textContent+=' Сейчас · '+signedMoney(planTotal(draft)+draft.offset);
+    }
+    form.addEventListener('input',preview);preview();
+    var msg=el('p','field-error','');msg.setAttribute('role','alert');
+    var actions=el('div','sheet-actions'),save=el('button','btn btn-primary','Сохранить');save.type='submit';
+    actions.append(makeButton('Отмена','btn btn-secondary',closeSheet),save);
+    form.append(msg,actions);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(save.disabled)return;
+      var draft=data();
+      if(!draft.amount||draft.offset===null){msg.textContent='Проверьте сумму и копейки.';return}
+      if(goal&&(!draft.notes||draft.notes.length>60)){msg.textContent='Введите название до 60 символов.';return}
+      if(!isValidKey(draft.date)||(goal&&(!isValidKey(draft.due)||draft.date>draft.due))){msg.textContent='Проверьте даты. Срок не может быть раньше начала.';return}
+      if(draft.category.startsWith('@')&&draft.category!==p?.category&&!cats.some(c=>catKey(c)===draft.category&&c.scope===area&&c.notes==='active')){msg.textContent='Выберите доступную категорию.';return}
+      save.disabled=true;
+      try{await savePlan(draft);if(form.parentNode===panelEl)closeSheet()}
+      catch(e){msg.textContent=planError(e)}
+      finally{save.disabled=false}
+    });
+    panelEl.appendChild(form);openSheet();
+  }
   var chosenMonth = null;
   function monthDate() { return chosenMonth || new Date(); }
   function monthButton(step) {
@@ -716,6 +869,7 @@
 
   function render() {
     drawControls();
+    drawPlans();
     var stats = calcStats();
     renderSummary(stats);
     renderChart(stats);
@@ -1071,6 +1225,19 @@
     tools.appendChild(makeButton('Мои категории','chip',()=>manage()));
     window.addEventListener('modo-categories-change',refreshCats);
     await refreshCats();
+  }
+  if(planRepo){
+    var wrap=document.getElementById('fin-plans');
+    wrap.hidden=false;
+    var section=el('details','glass-card');
+    section.style.cssText='padding:16px;margin:14px 0';
+    var heading=el('summary','card-title','Бюджеты и цели');
+    heading.style.cursor='pointer';
+    planBox=el('div','');
+    planBox.style.cssText='display:grid;gap:12px;margin-top:16px;min-width:0';
+    section.append(heading,planBox);wrap.appendChild(section);
+    window.addEventListener('modo-plans-change',refreshPlans);
+    await refreshPlans();
   }
   addBtn.addEventListener('click', function () {
     openEditor(null);
