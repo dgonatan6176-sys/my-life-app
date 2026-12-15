@@ -3,7 +3,9 @@ import {merge} from './planner.mjs'
 // A row is also its durable outbox. Only one immutable request per task can be in flight.
 const fields = ['title','due','notes','category','done']
 const moneyFields=['type','amount','category','date','notes']
+const planFields=['amount','category','date','notes','due','offset','archived']
 function diff(a,b) {
+  if('offset' in a)return Object.fromEntries(planFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if('amount' in a)return Object.fromEntries(moneyFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if(a.start)return Object.fromEntries(Object.entries(b).filter(([k,v])=>k!=='start'&&v!==a[k]))
   const d = Object.fromEntries(fields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
@@ -23,7 +25,7 @@ export function reconcile(r,remote) {
   if (!pending(r)) return accept(r,remote)
   // Keep direction, category and amount together across concurrent edits.
   const cash='amount' in r.body
-  const terms=['amount','category','type']
+  const terms='offset' in r.body?planFields:['amount','category','type']
   const local=diff(r.base.body,r.body)
   const conflicts=cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>

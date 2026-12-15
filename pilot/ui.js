@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=4'
+import {connect} from './sync.js?v=5'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -18,9 +18,10 @@ function versionLabel(row,prior){
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
 export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
-  const db=await connect(uid,rpc,'primary',catalog?'categories':finance?'finance':model?'habits':'tasks')
-  const bar=document.querySelector(catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
-  const status=document.querySelector(catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
+  const plans=catalog==='plans'
+  const db=await connect(uid,rpc,'primary',plans?'plans':catalog?'categories':finance?'finance':model?'habits':'tasks')
+  const bar=document.querySelector(plans?'#fin-plans':catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(plans?'#fin-plan-status':catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -43,7 +44,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
   }
   const trash=button('Корзина',()=>{bin.open=!bin.open})
   if(!catalog)tools.append(button('Обновить',async()=>{
-    if(finance)await window.ModoCategories?.sync?.()
+    if(finance)await Promise.all([window.ModoCategories?.sync?.(),window.ModoPlans?.sync?.()])
     await sync()
   }),trash)
   const summary=make('summary','Скрыть корзину','card-text')
@@ -52,7 +53,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
   const tick=()=>timers.forEach(update=>update())
   if(typeof setInterval==='function')setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick)
-  const describe=catalog?(b=>[b.title,b.category==='income'?'Доход':'Расход',b.notes==='archived'?'Архив':'Активна'].join(' · ')):finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),window.ModoCategoryName?.(b.category)??b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
+  const describe=plans?(b=>[b.type==='goal'?b.notes:'Бюджет',b.date,b.due,b.category?(window.ModoCategoryName?.(b.category)??b.category):b.type==='goal'?'Разница доходов и расходов':'Все расходы',b.amount/100+' ₽',b.offset?'Поправка '+b.offset/100+' ₽':'',b.archived?'Архив':''].filter(Boolean).join(' · ')):catalog?(b=>[b.title,b.category==='income'?'Доход':'Расход',b.notes==='archived'?'Архив':'Активна'].join(' · ')):finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),window.ModoCategoryName?.(b.category)??b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
   const view=async()=>({status:'ok',items:items(await db.list())})
@@ -69,7 +70,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event(catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
+    window.dispatchEvent(new Event(plans?'modo-plans-change':catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
