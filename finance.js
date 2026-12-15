@@ -870,6 +870,7 @@
   function render() {
     drawControls();
     drawPlans();
+    drawSeries();
     var stats = calcStats();
     renderSummary(stats);
     renderChart(stats);
@@ -918,8 +919,77 @@
     return block;
   }
 
-  function openEditor(id) {
-    var op = id ? getOp(id) : null;
+  var seriesApi=window.ModoSeries, seriesData=[], seriesSection, seriesTitle, seriesList, seriesNote;
+  var seriesBusy=false, seriesTicket=0, seriesDay='', seriesStamp='';
+  var periods=[['day','Каждый день'],['week','Каждую неделю'],['month','Каждый месяц'],['year','Каждый год']];
+  function drawSeries(){
+    if(!seriesSection)return;
+    var rows=seriesData.filter(r=>scope==='all'||scope===r.scope);
+    var due=rows.filter(r=>r.date<=seriesDay&&!r.paused).length;
+    seriesTitle.textContent='По расписанию'+(due?' · ожидают '+due:'');
+    seriesList.replaceChildren();
+    var controls=el('div','chips');
+    controls.append(makeButton('+ Расписание','chip',()=>openEditor(null,null,'create')),
+      makeButton('Обновить список','chip',()=>loadSeries()));
+    seriesList.append(controls,el('p','card-text','В баланс попадают только подтверждённые операции. Даты по Екатеринбургу.'));
+    rows.forEach(r=>{
+      var ready=r.date<=seriesDay&&!r.paused;
+      var card=el('section','glass-card');
+      card.style.cssText='display:grid;gap:9px;padding:16px;overflow-wrap:anywhere';
+      var freq=periods.find(x=>x[0]===r.freq)[1];
+      card.append(el('p','card-title',catName(r.category)+' · '+formatSigned(r.amount,r.type)),
+        el('p','card-text',label(r.scope)+' · '+freq+(r.until?' · до '+formatDate(r.until):'')),
+        el('p','card-text',(r.paused?'На паузе':ready?'Ждёт подтверждения':'Следующая операция')+' · '+formatDate(r.date)));
+      if(r.notes)card.appendChild(el('p','task-notes',r.notes));
+      var actions=el('div','chips');
+      if(ready){
+        card.appendChild(makeButton('Проверить и подтвердить','btn btn-primary',()=>openEditor(null,r,'confirm')));
+        actions.appendChild(makeButton('Пропустить','chip',async()=>{
+          if(confirm('Пропустить '+formatDate(r.date)+' без записи в баланс?'))await changeSeries('skip',r);
+        }));
+      }
+      actions.append(makeButton('Расписание','chip',()=>openEditor(null,r,'edit')),
+        makeButton(r.paused?'Возобновить':'Пауза','chip',()=>changeSeries(r.paused?'resume':'pause',r)));
+      card.appendChild(actions);seriesList.appendChild(card);
+    });
+  }
+  function showSeries(data){
+    if(!Array.isArray(data?.items)||!isValidKey(data.today))throw Error('invalid');
+    seriesSection.hidden=false;
+    seriesNote.textContent='';
+    var stamp=JSON.stringify(data);
+    if(seriesStamp===stamp)return;
+    seriesStamp=stamp;seriesDay=data.today;seriesData=data.items;
+    if(seriesData.some(r=>!r.paused&&r.date<=seriesDay)&&!seriesTitle.textContent.includes('ожидают'))seriesSection.open=true;
+    drawSeries();
+  }
+  async function loadSeries(){
+    if(document.hidden||seriesBusy||window.navigator?.onLine===false)return;
+    var ticket=++seriesTicket;
+    try{
+      var result=await seriesApi('manage',{});
+      if(ticket===seriesTicket)showSeries(result);
+    }catch{
+      if(ticket===seriesTicket)seriesNote.textContent='Расписание не обновилось. Проверьте подключение.';
+    }
+  }
+  async function changeSeries(action,r,body={},error=seriesNote){
+    if(seriesBusy)return false;
+    seriesBusy=true;seriesTicket++;
+    try{
+      var data=await seriesApi('manage',{p_id:r.id,p_version:r.version,p_shared:r.scope==='shared',p_action:action,p_body:body});
+      showSeries(data);
+      if(action==='confirm')cloud.sync();
+      return true;
+    }catch(e){
+      error.hidden=false;
+      error.textContent=e.message==='conflict'?'Расписание уже изменилось. Закройте форму и обновите список.':
+        e.message==='invalid'?'Проверьте даты, сумму и категорию.':'Нет подтверждения сервера. Обновите расписание перед повтором.';
+      return false;
+    }finally{seriesBusy=false}
+  }
+  function openEditor(id,series,mode) {
+    var op = series || (id ? getOp(id) : null);
     if (id && !op) {
       return;
     }
@@ -927,7 +997,7 @@
     var type = op ? op.type : 'expense';
 
     panelEl.textContent = '';
-    panelEl.appendChild(buildSheetHeader(op ? 'Редактировать операцию' : 'Новая операция'));
+    panelEl.appendChild(buildSheetHeader(mode==='confirm'?'Подтверждение операции':mode==='create'?'Новое расписание':mode==='edit'?'Изменить расписание':op ? 'Редактировать операцию' : 'Новая операция'));
 
     var form = el('form', 'sheet-form fin-form');
     form.noValidate = true;
@@ -1026,6 +1096,12 @@
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
     var submit = el('button', 'btn btn-primary', op ? 'Сохранить' : 'Добавить');
+    var seriesId;
+    if(mode){
+      submit.textContent=mode==='confirm'?'Подтвердить':'Сохранить';
+      date.disabled=mode==='confirm';
+      if(!series)date.value=seriesDay||date.value;
+    }
     submit.type = 'submit';
     actions.appendChild(submit);
 
@@ -1049,6 +1125,25 @@
           saveError.textContent='Категория недоступна. Выберите другую.';saveError.hidden=false;fillCategories(null);return;
         }
         submit.disabled=true;
+        if(mode){
+          var body={type:type,amount:kop,category:category.value,date:date.value,notes:notes.value.trim()};
+          if(mode!=='confirm'){
+            body.freq=freq.value;body.until=until.value;
+            if(body.until&&(!isValidKey(body.until)||body.until<body.date)){
+              saveError.textContent='Укажите окончание не раньше следующей даты.';saveError.hidden=false;submit.disabled=false;return;
+            }
+          }
+          if(!seriesId&&!series)seriesId=crypto.randomUUID();
+          var record=series||{id:seriesId,version:0,scope:access.value};
+          var saved=await changeSeries(mode,record,body,saveError);
+          if(saved){
+            if(scope!=='all'&&scope!==record.scope){scope=record.scope;highlightScope();render()}
+            seriesSection.open=true;
+            if(form.parentNode===panelEl)closeSheet();
+          }
+          submit.disabled=false;
+          return;
+        }
         var entry=Object.assign({},op||{scope:access.value,createdAt:Date.now()},
           {type:type,amount:kop,category:category.value,date:date.value,notes:notes.value.trim()});
         if(!await commit(entry,false)){
@@ -1114,7 +1209,16 @@
     form.appendChild(typeSwitch);
     form.appendChild(field('Сумма, ₽', amount, amountError));
     form.appendChild(field('Категория', category));
-    form.appendChild(field('Дата', date, dateError));
+    form.appendChild(field(mode==='edit'?'Следующая дата':mode==='create'?'Первая дата':'Дата', date, dateError));
+    if(mode&&mode!=='confirm'){
+      var freq=pick('Повторять',periods,series?.freq||'month',()=>{});
+      var until=el('input','field field-date');until.type='date';until.value=series?.until||'';
+      until.setAttribute('aria-label','Окончание');
+      form.append(field('Повторять',freq),field('Окончание (необязательно)',until),
+        el('p','card-text','Изменения действуют со следующей даты. Подтверждённые операции сохранятся. В коротком месяце используется последний день.'));
+    }else if(mode==='confirm'){
+      form.appendChild(el('p','card-text','Изменения относятся только к этой операции. Подтверждение добавит запись в баланс MODO.'));
+    }
     form.appendChild(field('Заметки', notes));
     form.appendChild(saveError);
     form.appendChild(actions);
@@ -1238,6 +1342,20 @@
     section.append(heading,planBox);wrap.appendChild(section);
     window.addEventListener('modo-plans-change',refreshPlans);
     await refreshPlans();
+  }
+  if(cloud&&seriesApi){
+    seriesSection=el('details','glass-card');
+    seriesSection.hidden=true;
+    seriesSection.style.cssText='padding:16px;margin:14px 0';
+    seriesTitle=el('summary','card-title','По расписанию');seriesTitle.style.cursor='pointer';
+    seriesNote=el('p','card-text','');seriesNote.setAttribute('role','status');
+    seriesList=el('div','');seriesList.style.cssText='display:grid;gap:12px;margin-top:12px';
+    seriesSection.append(seriesTitle,seriesNote,seriesList);
+    summaryEl.before(seriesSection);
+    drawSeries();loadSeries();
+    window.addEventListener('online',loadSeries);
+    document.addEventListener('visibilitychange',loadSeries);
+    setInterval(loadSeries,30000);
   }
   addBtn.addEventListener('click', function () {
     openEditor(null);

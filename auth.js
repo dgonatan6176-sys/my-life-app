@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=7","planner.js?v=10","finance.js?v=11","plant-art.js?v=1","plants.js?v=3","settings.js?v=20","home.js?v=13","menu.js?v=2"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=7","planner.js?v=10","finance.js?v=12","plant-art.js?v=1","plants.js?v=3","settings.js?v=20","home.js?v=13","menu.js?v=2"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -87,7 +87,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261214-6')throw Error('incomplete');
+      if(!ready.complete||ready.version!=='modo-shell-20261215-1')throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
@@ -256,6 +256,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           if(stopped)return;
           window.ModoCategories=await mount(user.id,(action,body)=>plannerRpc(action,body,'categories'),null,false,true);
           window.ModoPlans=await mount(user.id,(action,body)=>plannerRpc(action,body,'plans'),null,false,'plans');
+          window.ModoSeries=(action,body)=>plannerRpc(action,body,'series');
           window.ModoFinance=await mount(user.id,(action,body)=>plannerRpc(action,body,'finance'),null,true);
         }catch{
           document.querySelector('#fin-list').textContent='Не удалось открыть облачные операции. Обновите страницу или откройте локальный список.';
