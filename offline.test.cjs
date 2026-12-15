@@ -10,7 +10,7 @@ function worker(){
   const hooks={},memory=new Map()
   const cache={put:(url,value)=>memory.set(url,value),match:url=>Promise.resolve(memory.get(url))}
   const ctx=vm.createContext({URL,Promise,Response,
-    self:{clients:{matchAll:async()=>[]},registration:{scope:origin},addEventListener:(k,fn)=>hooks[k]=fn},
+    self:{skipWaiting(){this.ready=true},clients:{matchAll:async()=>[]},registration:{scope:origin},addEventListener:(k,fn)=>hooks[k]=fn},
     caches:{open:async()=>cache},
     fetch:async url=>{
       const requested=new URL(url).pathname.slice(1)
@@ -52,10 +52,16 @@ test('no cached credentials, API, callback or denied navigation',async()=>{
   for(const url of [origin+'?code=x',origin+'auth/v1/user',origin+'rest/v1/rpc/modo_pilot_read','https://other.invalid/'])assert.equal(w.request(url),undefined)
   assert.equal(w.request(origin,'navigate','POST'),undefined)
 })
+test('a complete offline update can activate with a tab still open',async()=>{
+  const w=worker()
+  await w.install()
+  assert.equal(w.ctx.self.ready,true)
+})
 test('unexpected login page stops installation',async()=>{
   const w=worker()
   w.ctx.fetch=async()=>new Response('login',{headers:{'Content-Type':'text/html'}})
   await assert.rejects(w.install())
+  assert.equal(w.ctx.self.ready,undefined)
 })
 const session={uid:'a',access:'example',refresh:'example',verifiedAt:Date.now()-3600000,until:Date.now()-500}
 async function boot(saved,online,error){

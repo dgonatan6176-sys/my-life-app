@@ -34,7 +34,8 @@ async function install(){
     }
   }))
 }
-self.addEventListener('install',event=>event.waitUntil(install()))
+// Existing tabs keep their loaded code. Only take over after the full shell is cached.
+self.addEventListener('install',event=>event.waitUntil(install().then(()=>self.skipWaiting())))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const name of await caches.keys()){
     if(name.startsWith('modo-shell-')&&name!==VERSION)await caches.delete(name)
