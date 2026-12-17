@@ -54,3 +54,44 @@ test('restoring settings preserves check-ins and logs the exact slot',()=>{
   assert.equal(body['m2026-12-11_2'],true)
   assert.match(versionLabel({body:{...habit,'m2026-12-11_2':true}},{body:habit}),/№ 2/)
 })
+
+import {encode,decode,cachedRpc} from './plant-model.js'
+const plant={name:'Фикус',image:{kind:'lib',id:'g-leaf',auto:true},createdAt:1,notes:'',waterings:[],feedings:[],reminder:'2026-12-17',reminderText:'Пересадить'}
+const water={id:'a',date:'2026-12-16',note:'',createdAt:2}
+test('Plant photo, access, reminder and independent care survive a round trip',()=>{
+  const data={...plant,image:{kind:'photo',data:'data:image/jpeg;base64,/9j/2Q=='},waterings:[water],feedings:[{...water,fertilizer:'A'}]}
+  const meta={id:'x',scope:'shared',rev:'a'}
+  assert.deepEqual(decode({...encode(data),...meta}),{...data,...meta})
+})
+test('Concurrent plant edits merge two care events and keep photo and reminder',()=>{
+  const base={version:1,deleted_at:null,body:encode(plant)}
+  const r={base,deleted:null,body:encode({...plant,waterings:[water]})}
+  const remote={...plant,image:{kind:'photo',data:'data:image/jpeg;base64,/9j/2Q=='},waterings:[{...water,id:'b'}]}
+  reconcile(r,{version:2,deleted_at:null,body:encode(remote)})
+  assert.ok(!r.conflict)
+  assert.deepEqual(decode(r.body).waterings.map(x=>x.id).sort(),['a','b'])
+  assert.deepEqual(r.body.image,remote.image)
+  assert.equal(r.body.reminder,plant.reminder)
+})
+test('Concurrent plant names conflict and care removal survives unrelated changes',()=>{
+  const base={version:1,deleted_at:null,body:encode({...plant,waterings:[water]})}
+  const r={base,deleted:null,body:encode(plant)}
+  reconcile(r,{version:2,deleted_at:null,body:{...base.body,title:'Б'}})
+  assert.equal(decode(r.body).waterings.length,0)
+  r.body.title='В'
+  reconcile(r,{version:3,deleted_at:null,body:{...base.body,title:'Г'}})
+  assert.equal(r.conflict.body.title,'Г')
+})
+test('Plant cache avoids photo downloads and drops rows missing from authorized response',async()=>{
+  let step=0
+  const rpc=cachedRpc(async(action,{p_known})=>{
+    if(++step===1)return [{id:'x',version:1,body:encode(plant)}]
+    if(step===2){assert.equal(p_known.x,1);return [{id:'x',version:1}]}
+    if(step===3)return []
+    return [{id:'x',version:1}]
+  })
+  await rpc('read',{})
+  assert.equal((await rpc('read',{}))[0].body.title,plant.name)
+  assert.deepEqual(await rpc('read',{}),[])
+  await assert.rejects(rpc('read',{}),/limit/)
+})

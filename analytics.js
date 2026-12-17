@@ -60,7 +60,7 @@
     ['finance','Финансы','ModoFinance','По дням · доходы и расходы. Учитываются только записанные операции.'],
     ['habits','Привычки','ModoHabits','Отметки по расписанию, включая сегодняшний день, если он входит в период.'],
     ['planner','Планер','ModoPlanner','Готовые задачи — по дате завершения. Просроченные — открытые задачи, срок которых попал в период и уже прошёл.'],
-    ['plants','Растения',null,'Поливы / подкормки. Данные этого устройства.']
+    ['plants','Растения','ModoGarden','Поливы / подкормки по растениям.']
   ];
   function el(tag,cls,text) {
     const node=document.createElement(tag);
@@ -160,6 +160,6 @@
   };
   for (const key of ['scope','from','to']) by(key).onchange=render;
   document.querySelector('[data-tab="analytics"]').addEventListener('click',render);
-  for (const key of ['finance','habits','planner']) window.addEventListener('modo-'+key+'-change',render);
+  for (const key of ['finance','habits','planner','plants']) window.addEventListener('modo-'+key+'-change',render);
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) render();});
 })();

@@ -87,7 +87,7 @@
   // Всегда завершается результатом: сбой чтения одного раздела не мешает остальным
   function loadSection(name) {
     return new Promise(function (resolve) {
-      resolve(name==='finance' && window.ModoFinance ? window.ModoFinance.view() : name==='habits' && window.ModoHabits ? window.ModoHabits.view() : name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
+      resolve(name==='plants' && window.ModoGarden ? window.ModoGarden.view() : name==='finance' && window.ModoFinance ? window.ModoFinance.view() : name==='habits' && window.ModoHabits ? window.ModoHabits.view() : name==='planner' && window.ModoPlanner ? window.ModoPlanner.view() : window.ModoData.view(name));
     }).then(function (result) {
       return result;
     }, function () {
@@ -388,6 +388,10 @@
       item.appendChild(thumb);
       item.appendChild(el('span', 'hpl-name', plant.name));
       item.appendChild(el('span', 'hpl-status' + (watered ? ' is-ok' : ''), watered ? 'Полита' : 'Не полита'));
+      if(plant.reminder && plant.reminder<=today){
+        item.appendChild(el('span','hpl-status plant-due',plant.reminderText||'Уход'));
+        item.setAttribute('aria-label',plant.name+' · '+(plant.reminderText||'Уход'));
+      }
       item.addEventListener('click', function () {
         api.openCard(plant.id);
       });
@@ -596,6 +600,8 @@
   window.addEventListener('pageshow', render);
   window.addEventListener('modo-planner-change', render);
   window.addEventListener('modo-habits-change', render);
+  window.addEventListener('modo-plants-change', render);
+  window.addEventListener('modo-plants-day', render);
   window.addEventListener('modo-finance-change', render);
 
   render();

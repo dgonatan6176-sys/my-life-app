@@ -286,3 +286,7 @@ button,input,select,textarea {font-family:inherit}
 @media(min-width:740px){#stats-output {grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pc-mark-water,.pc-legend-item .pc-mark-water,.pc-day.has-water::before {background:var(--sage)}
 .pc-mark-feed,.pc-legend-item .pc-mark-feed,.pc-day.has-feed::after {background:var(--ochre)}
+.plant-reminder {display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;color:var(--ochre);overflow-wrap:anywhere}
+.plant-info .plant-due,.hpl-item .plant-due {color:var(--ochre);font-weight:550;overflow-wrap:anywhere}
+#screen-plants .plant-info {min-width:0;overflow-wrap:anywhere}
+#sheet-panel .quiet-fold .field {margin-top:8px;max-width:100%}

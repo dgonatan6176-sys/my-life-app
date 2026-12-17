@@ -4,7 +4,19 @@ import {merge} from './planner.mjs'
 const fields = ['title','due','notes','category','done']
 const moneyFields=['type','amount','category','date','notes']
 const planFields=['amount','category','date','notes','due','offset','archived']
+function equalPlantField(a,b) {
+  if(a===b)return true
+  return !!a && !!b && typeof a==='object' && typeof b==='object' &&
+    Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>a[k]===b[k])
+}
 function diff(a,b) {
+  if('image' in a){
+    const patch={}
+    for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
+      if(!equalPlantField(a[k]??null,b[k]??null))patch[k]=b[k]??null
+    }
+    return patch
+  }
   if('offset' in a)return Object.fromEntries(planFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if('amount' in a)return Object.fromEntries(moneyFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if(a.start)return Object.fromEntries(Object.entries(b).filter(([k,v])=>k!=='start'&&v!==a[k]))
@@ -27,7 +39,9 @@ export function reconcile(r,remote) {
   const cash='amount' in r.body
   const terms='offset' in r.body?planFields:['amount','category','type']
   const local=diff(r.base.body,r.body)
-  const conflicts=cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
+  const conflicts='image' in r.body ? Object.entries(local).filter(([k,v])=>
+    !equalPlantField(remote.body[k],r.base.body[k])&&!equalPlantField(remote.body[k],v))
+    :cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
     remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts
   if (conflicts.length || remote.deleted_at!==r.base.deleted_at || r.deleted!==r.base.deleted_at) {
@@ -77,9 +91,10 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
       if (r.conflict) {
         if (!decision) throw Error('stale')
         const local=r.body
+        const plantPatch="image" in local?diff(r.base.body,local):null
         accept(r,r.conflict)
         if (decision==='local') {
-          r.body=local
+          r.body='image' in local ? {...r.body,...plantPatch} : local
           r.deleted=deleted
         }
       } else {
