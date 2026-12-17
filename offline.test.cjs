@@ -92,3 +92,34 @@ test('server denials never fall back to a cached session',async()=>{
     assert.equal(result.cleared,true)
   }
 })
+
+const report=require('./analytics.js')
+test('Analytics uses inclusive dates and integer kopecks',()=>{
+  const data=report('finance',[
+    {date:'2024-02-29',type:'income',amount:103},
+    {date:'2024-03-01',type:'expense',amount:75},
+    {date:'2024-03-02',type:'expense',amount:100}
+  ],'2024-02-29','2024-03-01')
+  assert.deepEqual(data.pairs.map(p=>p[1]),[103,75])
+  assert.equal(data.value,'0,28 ₽')
+  assert.equal(data.rows.length,2)
+})
+test('Analytics separates completion date from currently overdue deadlines',()=>{
+  const data=report('planner',[
+    {title:'a',done:true,doneAt:new Date(2024,1,29,23).getTime(),due:''},
+    {title:'b',done:false,due:'2024-02-29'},
+    {title:'c',done:false,due:'2024-03-01'},
+    {title:'d',done:false,due:''}
+  ],'2024-02-29','2024-03-01','2024-03-01')
+  assert.deepEqual(data.pairs.map(p=>p[1]),[1,1])
+})
+test('Analytics respects historical habit schedules and multiple marks',async()=>{
+  const model=await import('./habit-model.js')
+  const data=report('habits',[{title:'a',start:'2024-02-29','s2024-02-29':'4/2','s2024-03-01':'5/1','m2024-02-29_1':true,'m2024-03-01_1':true}],'2024-02-20','2024-03-02','2024-03-02',model)
+  assert.equal(data.value,'67%')
+  assert.equal(data.rows[0][1],'2 из 3')
+})
+test('Analytics counts plant care by event date',()=>{
+  const data=report('plants',[{name:'a',waterings:[{date:'2024-02-29'},{date:'2024-03-02'}],feedings:[{date:'2024-03-01'}]}],'2024-02-29','2024-03-01')
+  assert.deepEqual(data.pairs.map(p=>p[1]),[1,1])
+})

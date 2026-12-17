@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=4">
+  <link rel="stylesheet" href="ivory.css?v=5">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -139,6 +139,23 @@
 
       </section>
 
+      <section class="screen" id="screen-analytics" data-screen="analytics" hidden>
+        <header class="screen-header"><h1>Аналитика</h1><p class="subtitle" id="stats-period"></p></header>
+        <div class="segment" id="stats-tabs" role="group" aria-label="Период">
+          <button type="button" class="segment-btn is-active" aria-pressed="true" value="week">7 дней</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="month">Месяц</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="custom">Свои даты</button>
+        </div>
+        <div id="stats-dates" hidden>
+          <label>С<input class="field" id="stats-from" type="date"></label>
+          <label>По<input class="field" id="stats-to" type="date"></label>
+        </div>
+        <label class="stats-scope">Записи<select class="field field-select" id="stats-scope">
+          <option value="all">Все доступные</option><option value="private">Личные</option><option value="shared">Общие</option>
+        </select></label>
+        <div id="stats-output"></div>
+      </section>
+
       <section class="screen" id="screen-settings" data-screen="settings" hidden>
         <header class="screen-header">
           <h1>Настройки</h1>
@@ -197,6 +214,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
           <span>Финансы</span>
         </button>
+        <button class="tab drawer-item" type="button" data-tab="analytics" aria-label="Аналитика" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z"/></svg>
+          <span>Аналитика</span>
+        </button>
       </nav>
     </aside>
 
@@ -207,6 +228,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=14"></script>
+  <script src="auth.js?v=15"></script>
 </body>
 </html>
