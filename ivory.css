@@ -224,3 +224,27 @@ button,input,select,textarea {font-family:inherit}
 .screen>.segment .segment-btn.is-active {background:var(--grad-up);box-shadow:var(--sh-up-s);color:var(--text)}
 #screen-planner #tasks-filter .segment-btn.is-active {background:none;box-shadow:none;text-decoration:underline;text-underline-offset:7px}
 .module-more>summary {font-size:12px;letter-spacing:1px;color:var(--text)}
+
+#home-adjust {float:right;width:44px;height:44px;margin:0 0 6px 8px}
+#home-editor {
+  margin:auto;width:min(420px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+  border:var(--edge);border-radius:26px;padding:clamp(14px,5vw,24px);
+  color:var(--text);background:var(--bg);box-shadow:var(--sh-up-s)
+}
+#home-editor::backdrop {background:rgba(41,36,32,.32);backdrop-filter:blur(5px)}
+#home-editor .card-text {margin:8px 0 14px}
+.layout-row {
+  display:grid;grid-template-columns:1fr 44px 44px;align-items:center;
+  padding:10px 0;row-gap:6px;border-bottom:1px solid #73655526
+}
+.layout-row label {grid-column:1/-1;font-size:15px;font-weight:550}
+.layout-row .field {height:44px;font-size:16px;min-width:0;width:100%;padding-left:12px}
+.layout-row button,#home-default {height:44px;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+.layout-row button {font-size:21px}
+.layout-row button:disabled {opacity:.22;cursor:default}
+#home-default {font-size:14px;color:var(--text-secondary)}
+#home-editor .sheet-actions {margin-top:10px;gap:8px}
+#home-editor .btn {padding-inline:6px;min-width:0}
+#home-cards .home-small {padding-block:8px}
+#home-cards .home-small :is(.home-card-body,.hpl-empty,.hpl-strip) {display:none}
+#home-cards .home-small :is(.home-card-head,.hpl-head) {min-height:44px;margin:0}

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  // Главная ничего не хранит и сама хранилище не читает: данные приходят из слоя доступа ModoData (только view(), только чтение).
+  // Данные карточек читаются через view(), настройки вида хранятся отдельно.
   var NBSP = ' ';
   var UPCOMING_DAYS = 7;
   var MAX_ROWS = 3;
@@ -435,6 +435,85 @@
     return list;
   }
 
+  // Only presentation preferences use this account-scoped key.
+  const layoutKey = 'home.layout.v1';
+  const storage = window.ModoData.adapters?.localStorage();
+  const modes = {full:'Обычно', small:'Компактно', hide:'Скрыть'};
+  function defaults() {
+    return sectionList().map(({name,title}) => ({name,title,mode:'full'}));
+  }
+  function readLayout() {
+    const remaining = new Map(defaults().map(item => [item.name,item]));
+    const ordered = [];
+    try {
+      const saved = JSON.parse(storage?.get(layoutKey) || "[]");
+      if (Array.isArray(saved)) for (const row of saved) {
+        const item = remaining.get(row?.name);
+        if (!item || !Object.keys(modes).includes(row.mode)) continue;
+        ordered.push({...item,mode:row.mode});
+        remaining.delete(item.name);
+      }
+    } catch { return defaults(); }
+    return ordered.concat([...remaining.values()]);
+  }
+  let layout = readLayout();
+  const editor = document.getElementById('home-editor');
+  const rows = document.getElementById('home-layout');
+  const message = document.getElementById('home-feedback');
+  let draft;
+  function paintEditor() {
+    rows.replaceChildren();
+    message.textContent = '';
+    draft.forEach((item,index) => {
+      const row = el('div','layout-row');
+      const label = el('label','',item.title);
+      const select = el('select','field field-select');
+      select.id = label.htmlFor = 'size-' + item.name;
+      for (const [value,name] of Object.entries(modes)) select.add(new Option(name,value));
+      select.value = item.mode;
+      select.onchange = () => {item.mode=select.value;message.textContent='';};
+      row.append(label,select);
+      for (const delta of [-1,1]) {
+        const next = index + delta;
+        const arrow = el('button','',delta < 0 ? '↑' : '↓');
+        arrow.type = 'button';
+        arrow.disabled = !draft[next];
+        arrow.setAttribute('aria-label',item.title + (delta < 0 ? ' выше' : ' ниже'));
+        arrow.onclick = () => {
+          [draft[next],draft[index]] = [item,draft[next]];
+          paintEditor();
+          const buttons = rows.children[next].querySelectorAll('button');
+          const target = buttons[delta < 0 ? 0 : 1];
+          (target.disabled ? rows.children[next].querySelector('select') : target).focus();
+        };
+        row.append(arrow);
+      }
+      rows.append(row);
+    });
+  }
+  document.getElementById('home-adjust').onclick = () => {
+    draft = layout.map(item => ({...item}));
+    paintEditor();
+    editor.showModal();
+  };
+  document.getElementById('home-default').onclick = () => { draft=defaults(); paintEditor(); };
+  document.getElementById('home-cancel').onclick = () => editor.close();
+  document.getElementById('home-save').onclick = () => {
+    const data = JSON.stringify(draft.map(({name,mode}) => ({name,mode})));
+    try {
+      storage.set(layoutKey,data);
+      if (storage.get(layoutKey)!==data) throw Error();
+    } catch {
+      message.textContent = 'Не удалось сохранить. Проверьте свободное место на устройстве.';
+      return;
+    }
+    layout = draft;
+    cardsEl.replaceChildren();
+    slots = [];
+    editor.close();
+    render();
+  };
+
   function putSlot(index, node) {
     var old = slots[index];
     slots[index] = node;
@@ -450,7 +529,11 @@
     var today = dateKey(now);
     var id = renderId + 1;
     renderId = id;
-    var sections = sectionList();
+    const available = sectionList();
+    const sections = layout.filter(item => item.mode !== 'hide')
+      .map(item => ({...available.find(section => section.name === item.name),mode:item.mode}));
+    if (!sections.length) cardsEl.replaceChildren(el('p','card-text','Все карточки скрыты. Вернуть их можно в настройках главной.'));
+
 
     dateEl.textContent = WEEKDAYS[now.getDay()] + ', ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()];
 
@@ -489,6 +572,9 @@
           }
         } catch (e) {
           card = section.note(SECTION_FAILED);
+        }
+        if (sections[index].mode === 'small' && ['ok','absent'].includes(result.status)) {
+          card.classList.add('home-small');
         }
         putSlot(index, card);
       });
