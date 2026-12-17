@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=6">
+  <link rel="stylesheet" href="ivory.css?v=7">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -143,6 +143,37 @@
 
       </section>
 
+      <section class="screen" id="screen-growth" data-screen="growth" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Саморазвитие</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="grow-add" aria-label="Добавить запись" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="segment" id="grow-tabs" role="group" aria-label="Раздел">
+          <button type="button" class="segment-btn is-active" aria-pressed="true" value="diary">Дневник</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="book">Чтение</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="workout">Тренировки</button>
+        </div>
+        <div class="grow-tools">
+          <select class="field field-select" id="grow-scope" aria-label="Доступ">
+            <option value="all">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option>
+          </select>
+          <button type="button" id="grow-filter" aria-expanded="false" aria-controls="grow-search">Фильтры</button>
+        </div>
+        <div id="grow-search" hidden>
+          <input class="field" type="search" aria-label="Поиск" placeholder="Поиск" id="grow-query">
+          <select class="field field-select" aria-label="Фильтр" id="grow-select"></select>
+          <button type="button" id="grow-reset">Сбросить фильтры</button>
+        </div>
+        <div id="grow-content"></div>
+        <dialog id="grow-dialog" aria-labelledby="grow-heading"></dialog>
+      </section>
+
       <section class="screen" id="screen-analytics" data-screen="analytics" hidden>
         <header class="screen-header"><h1>Аналитика</h1><p class="subtitle" id="stats-period"></p></header>
         <div class="segment" id="stats-tabs" role="group" aria-label="Период">
@@ -218,6 +249,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
           <span>Финансы</span>
         </button>
+        <button class="tab drawer-item" type="button" data-tab="growth" aria-label="Саморазвитие" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v14q6-1 10 2 4-3 10-2V4q-6-1-10 2v14"/></svg>
+          <span>Саморазвитие</span>
+        </button>
         <button class="tab drawer-item" type="button" data-tab="analytics" aria-label="Аналитика" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z"/></svg>
           <span>Аналитика</span>
@@ -232,6 +267,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=16"></script>
+  <script src="auth.js?v=17"></script>
 </body>
 </html>

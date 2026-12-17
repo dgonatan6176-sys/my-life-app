@@ -4,7 +4,7 @@ import {merge} from './planner.mjs'
 const fields = ['title','due','notes','category','done']
 const moneyFields=['type','amount','category','date','notes']
 const planFields=['amount','category','date','notes','due','offset','archived']
-function equalPlantField(a,b) {
+function equalField(a,b) {
   if(a===b)return true
   return !!a && !!b && typeof a==='object' && typeof b==='object' &&
     Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>a[k]===b[k])
@@ -13,7 +13,7 @@ function diff(a,b) {
   if('image' in a){
     const patch={}
     for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
-      if(!equalPlantField(a[k]??null,b[k]??null))patch[k]=b[k]??null
+      if(!equalField(a[k]??null,b[k]??null))patch[k]=b[k]??null
     }
     return patch
   }
@@ -39,8 +39,12 @@ export function reconcile(r,remote) {
   const cash='amount' in r.body
   const terms='offset' in r.body?planFields:['amount','category','type']
   const local=diff(r.base.body,r.body)
-  const conflicts='image' in r.body ? Object.entries(local).filter(([k,v])=>
-    !equalPlantField(remote.body[k],r.base.body[k])&&!equalPlantField(remote.body[k],v))
+  // The status, page and length of a book must remain coherent.
+  const reading=['page','total','status']
+  const competing=r.body.kind==='book' && reading.some(k=>k in local) &&
+    reading.some(k=>remote.body[k]!==r.base.body[k]) && reading.some(k=>remote.body[k]!==r.body[k])
+  const conflicts=competing?reading:'image' in r.body ? Object.entries(local).filter(([k,v])=>
+    !equalField(remote.body[k],r.base.body[k])&&!equalField(remote.body[k],v))
     :cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
     remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts
@@ -91,10 +95,13 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
       if (r.conflict) {
         if (!decision) throw Error('stale')
         const local=r.body
-        const plantPatch="image" in local?diff(r.base.body,local):null
+        const recordPatch="image" in local?diff(r.base.body,local):null
+        if(local.kind==='book' && ['page','total','status'].some(k=>k in recordPatch)){
+          for(const k of ['page','total','status'])recordPatch[k]=local[k]
+        }
         accept(r,r.conflict)
         if (decision==='local') {
-          r.body='image' in local ? {...r.body,...plantPatch} : local
+          r.body='image' in local ? {...r.body,...recordPatch} : local
           r.deleted=deleted
         }
       } else {

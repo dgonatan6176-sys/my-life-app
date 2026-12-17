@@ -26,6 +26,13 @@
       }
       return {value:money(income-expense),caption:'Итог за период',pairs:[['Доходы',income],['Расходы',expense]],rows};
     }
+    if(name==='growth'){
+      const sessions=items.filter(r=>r.kind==='workout'&&within(r.date));
+      const total=k=>sessions.reduce((sum,r)=>sum+Number(r[k]||0),0);
+      sessions.sort((x,y)=>y.date.localeCompare(x.date));
+      return {value:total('minutes')+' мин',caption:'Время тренировок',pairs:[['Занятия',sessions.length],['Дни',new Set(sessions.map(r=>r.date)).size]],
+        rows:sessions.map(r=>[short(r.date)+' · '+r.title,r.minutes+' мин',0,0])};
+    }
     let first=0,second=0;
     for (const item of items) {
       let x=0,y=0;
@@ -60,6 +67,7 @@
     ['finance','Финансы','ModoFinance','По дням · доходы и расходы. Учитываются только записанные операции.'],
     ['habits','Привычки','ModoHabits','Отметки по расписанию, включая сегодняшний день, если он входит в период.'],
     ['planner','Планер','ModoPlanner','Готовые задачи — по дате завершения. Просроченные — открытые задачи, срок которых попал в период и уже прошёл.'],
+    ['growth','Тренировки','ModoGrowth','Продолжительность и дни занятий за период.'],
     ['plants','Растения','ModoGarden','Поливы / подкормки по растениям.']
   ];
   function el(tag,cls,text) {
@@ -98,7 +106,8 @@
       part.append(el('b','',name==='finance'?money(n):String(n)));
       labels.append(part);
     });
-    head.append(bars(x,y,x+y),labels);
+    if(name!=='growth')head.append(bars(x,y,x+y));
+    head.append(labels);
     box.append(el('p','card-text',hint));
     const max=data.rows.reduce((m,r)=>Math.max(m,r[2]+r[3]),0);
     for (const [label,value,a,b] of data.rows) {
@@ -133,6 +142,7 @@
     const results=await Promise.all(modules.map(async ([name,,source])=>{
       try {
         const repo=source&&window[source];
+        if (!repo && name==='growth')return null;
         if (!repo && scope==='shared') return 'local';
         const result=await (repo?repo.view():window.ModoData.view(name));
         if (!['ok','absent'].includes(result.status)) return null;
@@ -160,6 +170,6 @@
   };
   for (const key of ['scope','from','to']) by(key).onchange=render;
   document.querySelector('[data-tab="analytics"]').addEventListener('click',render);
-  for (const key of ['finance','habits','planner','plants']) window.addEventListener('modo-'+key+'-change',render);
+  for (const key of ['finance','habits','planner','plants','growth']) window.addEventListener('modo-'+key+'-change',render);
   document.addEventListener('visibilitychange',()=>{if (!document.hidden) render();});
 })();

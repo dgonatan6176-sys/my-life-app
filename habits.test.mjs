@@ -95,3 +95,27 @@ test('Plant cache avoids photo downloads and drops rows missing from authorized 
   assert.deepEqual(await rpc('read',{}),[])
   await assert.rejects(rpc('read',{}),/limit/)
 })
+
+import {stats,matches} from './growth.js'
+test('Diary counts entries and days separately and ignores missing mood',()=>{
+  const diary=[{kind:'diary',date:'2026-12-17',mood:'4',reflection:'Прогулка'},{kind:'diary',date:'2026-12-17',mood:''}]
+  assert.deepEqual(stats('diary',diary).map(x=>x[1]),[2,1,'4/5'])
+  assert.ok(matches(diary[0],'ПРОГУЛ','4'))
+  assert.ok(!matches(diary[0],'прогул','3'))
+})
+test('Reading totals use current progress without counting unfinished books as finished',()=>{
+  const books=[{status:'done',page:'300'},{status:'reading',page:'200'}]
+  assert.deepEqual(stats('book',books).map(x=>x[1]),[2,1,500])
+})
+test('Concurrent edits cannot silently merge incompatible page and length',()=>{
+  const b={kind:'book',status:'reading',page:'1',total:'300',image:[]}
+  const r={base:{version:1,body:b,deleted_at:null},body:{...b,page:'250'},deleted:null}
+  reconcile(r,{version:2,body:{...b,total:'150'},deleted_at:null})
+  assert.equal(r.conflict.version,2)
+})
+test('Offline diary edits preserve a photo added on another device',()=>{
+  const b={kind:'diary',notes:'',image:[]}
+  const r={base:{version:1,body:b,deleted_at:null},body:{...b,notes:'А'},deleted:null}
+  reconcile(r,{version:2,body:{...b,image:['photo']},deleted_at:null})
+  assert.deepEqual(r.body,{kind:'diary',notes:'А',image:['photo']})
+})

@@ -34,14 +34,15 @@ test('shell includes every declared static dependency',async()=>{
   for(const name of deps)assert(w.memory.has(origin+name),name)
   assert(w.memory.has(origin+'habit-model.js?v=1'))
   assert(w.memory.has(origin+'plant-model.js?v=1'))
-  assert(w.memory.has(origin+'pilot/sync.js?v=6')&&w.memory.has(origin+'pilot/planner.mjs'))
+  assert(w.memory.has(origin+'growth.js?v=1'))
+  assert(w.memory.has(origin+'pilot/sync.js?v=7')&&w.memory.has(origin+'pilot/planner.mjs'))
   assert(![...w.memory.keys()].some(x=>!x.startsWith(origin)||x.includes('test.')))
 })
 test('cached navigation, scripts and font survive network failure',async()=>{
   const w=worker()
   await w.install()
   w.ctx.fetch=async()=>{throw new TypeError('offline')}
-  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=10']){
+  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=11']){
     assert.equal((await w.request(origin+name)).status,200)
   }
 })
@@ -123,4 +124,15 @@ test('Analytics respects historical habit schedules and multiple marks',async()=
 test('Analytics counts plant care by event date',()=>{
   const data=report('plants',[{name:'a',waterings:[{date:'2024-02-29'},{date:'2024-03-02'}],feedings:[{date:'2024-03-01'}]}],'2024-02-29','2024-03-01')
   assert.deepEqual(data.pairs.map(p=>p[1]),[1,1])
+})
+test('General analytics includes only workout data in the requested period',()=>{
+  const result=report('growth',[
+    {date:'2026-12-16',kind:'workout',title:'Тест',minutes:'25'},
+    {date:'2026-12-16',kind:'workout',title:'Тест',minutes:'10'},
+    {date:'2026-12-16',kind:'diary',title:'Личное'},
+    {date:'2026-12-15',kind:'workout',minutes:'100'}
+  ],'2026-12-16','2026-12-17')
+  assert.equal(result.value,'35 мин')
+  assert.deepEqual(result.pairs.map(x=>x[1]),[2,1])
+  assert.equal(result.rows.length,2)
 })

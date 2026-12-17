@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=6'
+import {connect} from './sync.js?v=7'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -18,11 +18,11 @@ function versionLabel(row,prior){
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
 export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
-  const garden=model?.garden
+  const garden=model?.garden, growth=model?.growth, journal=garden||growth
   const plans=catalog==='plans'
-  const db=await connect(uid,rpc,'primary',garden?'plants':plans?'plans':catalog?'categories':finance?'finance':model?'habits':'tasks')
-  const bar=document.querySelector(garden?'#plants-list':plans?'#fin-plans':catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
-  const status=document.querySelector(garden?'#screen-plants .subtitle':plans?'#fin-plan-status':catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
+  const db=await connect(uid,rpc,'primary',growth?'growth':garden?'plants':plans?'plans':catalog?'categories':finance?'finance':model?'habits':'tasks')
+  const bar=document.querySelector(growth?'#grow-content':garden?'#plants-list':plans?'#fin-plans':catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(growth?'#screen-growth .subtitle':garden?'#screen-plants .subtitle':plans?'#fin-plan-status':catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -82,7 +82,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event(garden?'modo-plants-change':plans?'modo-plans-change':catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
+    window.dispatchEvent(new Event(growth?'modo-growth-change':garden?'modo-plants-change':plans?'modo-plans-change':catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
@@ -116,14 +116,14 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         count++
         const countdown=make('p','','card-text')
         const undo=button('Восстановить',async()=>{
-          if(garden||!remaining(r).expired)await apply('restore')
+          if(journal||!remaining(r).expired)await apply('restore')
         })
         timers.push(()=>{
-          const state=garden?{text:r.base?.deleted_at?'Можно восстановить':'Ожидает синхронизации',expired:false}:remaining(r)
+          const state=journal?{text:r.base?.deleted_at?'Можно восстановить':'Ожидает синхронизации',expired:false}:remaining(r)
           countdown.textContent=state.text
           undo.hidden=state.expired
         })
-        card.append(make('p',finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
+        card.append(make('p',growth?model.short(r.body):finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
       }
     }
@@ -155,7 +155,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         const head=versions[0]
         const ready=local && local.rev===task.rev && !db.pending(local) &&
           !local.conflict && !head.deleted_at && local.base.version===head.version
-        note.textContent=garden?'Изменения от новых к старым':ready?model?'Можно вернуть название и расписание. Отметки сохранятся.':'При восстановлении появится новая версия. Предыдущие останутся в истории.':
+        note.textContent=journal?'Изменения от новых к старым':ready?model?'Можно вернуть название и расписание. Отметки сохранятся.':'При восстановлении появится новая версия. Предыдущие останутся в истории.':
           'Дождитесь синхронизации и откройте запись заново.'
         versions.forEach((v,i)=>{
           const card=make('div','','glass-card')
@@ -163,7 +163,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
           card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+' · '+(v.changed_by===uid?'Вы':'Второй участник'),'card-title'),
             make('p',stampText(v.changed_at)+' · '+(model?.versionLabel||versionLabel)(v,versions[i+1]),'card-text'),
             make('p',describe(v.body,v.deleted_at),'task-notes'))
-          const different=garden?false:finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
+          const different=journal?false:finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
           if(i && ready && !v.deleted_at && different){
             const feedback=make('p','','card-text')
             const restore=button('Восстановить версию № '+v.version,async()=>{
