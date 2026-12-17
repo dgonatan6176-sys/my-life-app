@@ -26,7 +26,11 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
   const bin=document.createElement('details')
   const tools=document.createElement('div')
   tools.className='chips'
-  bar.before(tools,extra,bin)
+  const menu=bar.closest?.('.screen')?.querySelector('.module-tools')
+  if(menu&&!catalog){
+    menu.prepend(tools)
+    bar.before(extra,bin)
+  }else bar.before(tools,extra,bin)
   const make=(tag,text,cls='')=>{
     const e=document.createElement(tag)
     e.textContent=text;e.className=cls
@@ -42,7 +46,13 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     }
     return b
   }
-  const trash=button('Корзина',()=>{bin.open=!bin.open})
+  const trash=button('Корзина',()=>{
+    bin.open=!bin.open
+    if(menu&&bin.open){
+      menu.parentElement.open=false
+      summary.focus()
+    }
+  })
   if(!catalog)tools.append(button('Обновить',async()=>{
     if(finance)await Promise.all([window.ModoCategories?.sync?.(),window.ModoPlans?.sync?.()])
     await sync()
@@ -202,7 +212,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
       notify(await db.list())
     }
   }
-  status.textContent='Синхронизация…'
+  status.textContent=catalog?'':'Синхронизация…'
   notify(await db.list())
   window.addEventListener('offline',showOffline)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})

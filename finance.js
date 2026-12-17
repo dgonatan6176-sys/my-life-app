@@ -1319,13 +1319,14 @@
     window.addEventListener('modo-finance-change',refresh);
     await refresh();
   }
-  controls=el('div','');
+  controls=el('div','finance-filters');
   controls.style.cssText='display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;margin:12px 0';
   summaryEl.before(controls);
   if(catalog){
     window.ModoCategoryName=catName;
     var tools=document.getElementById('fin-category-tools');
     tools.className='chips';
+    tools.closest?.('.screen')?.querySelector('.module-tools')?.prepend(tools);
     tools.appendChild(makeButton('Мои категории','chip',()=>manage()));
     window.addEventListener('modo-categories-change',refreshCats);
     await refreshCats();
@@ -1351,7 +1352,8 @@
     seriesNote=el('p','card-text','');seriesNote.setAttribute('role','status');
     seriesList=el('div','');seriesList.style.cssText='display:grid;gap:12px;margin-top:12px';
     seriesSection.append(seriesTitle,seriesNote,seriesList);
-    summaryEl.before(seriesSection);
+    seriesSection.className='glass-card series-fold';
+    document.getElementById('fin-plan-status').before(seriesSection);
     drawSeries();loadSeries();
     window.addEventListener('online',loadSeries);
     document.addEventListener('visibilitychange',loadSeries);

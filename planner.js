@@ -38,7 +38,12 @@
   catEl.className = 'chips';
   catEl.setAttribute('role', 'group');
   catEl.setAttribute('aria-label', 'Фильтр по категориям');
-  filterEl.parentNode.insertBefore(catEl, filterEl.nextSibling);
+  var categories = document.createElement('details');
+  categories.className = 'quiet-fold';
+  var categoryLabel = document.createElement('summary');
+  categories.appendChild(categoryLabel);
+  categories.appendChild(catEl);
+  filterEl.parentNode.insertBefore(categories, filterEl.nextSibling);
   var saveFailed = false;
   var saving = false;
   var scopeFilter = 'all';
@@ -328,12 +333,15 @@
   }
 
   function renderCategories() {
+    categoryLabel.textContent = catFilter === 'all' ? 'Все категории' : 'Категория · ' + catFilter;
     catEl.textContent = '';
     ['all'].concat(CATEGORIES).forEach(function (name) {
       var btn = el('button', 'chip' + (catFilter === name ? ' is-active' : ''), name === 'all' ? 'Все категории' : name);
       btn.type = 'button';
       btn.setAttribute('aria-pressed', catFilter === name ? 'true' : 'false');
       btn.addEventListener('click', function () {
+        categories.open = false;
+        categoryLabel.focus?.();
         catFilter = name;
         render();
       });

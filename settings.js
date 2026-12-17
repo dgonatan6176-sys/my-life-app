@@ -1846,7 +1846,10 @@
       fileMode = 'verify';
       fileInput.click();
     }));
-    backupEl.appendChild(actions);
+    var backupTools = el('details', 'quiet-fold');
+    backupTools.appendChild(el('summary', '', 'Экспорт, импорт и проверка'));
+    backupTools.appendChild(actions);
+    backupEl.appendChild(backupTools);
 
     backupStatusEl = el('p', 'set-status');
     backupStatusEl.setAttribute('role', 'status');

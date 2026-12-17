@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=2">
+  <link rel="stylesheet" href="ivory.css?v=3">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -68,12 +68,16 @@
             <h1>Привычки</h1>
             <p class="subtitle">Серии и календарь</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="habit-switch" href="?habits=local">Локальные привычки на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="habit-add" type="button" aria-label="Добавить привычку">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </header>
         <div class="habit-list" id="habits-list"></div>
-        <a id="habit-switch" href="?habits=local" style="display:block;text-align:center;padding:20px 0;color:inherit;font-size:14px">Локальные привычки на этом устройстве</a>
+
       </section>
 
       <section class="screen" id="screen-planner" data-screen="planner" hidden>
@@ -82,13 +86,17 @@
             <h1>Планер</h1>
             <p class="subtitle">Задачи и сроки</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="planner-switch" href="?planner=local">Локальные задачи на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="task-add" type="button" aria-label="Добавить задачу">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </header>
         <div class="segment" id="tasks-filter" role="group" aria-label="Фильтр задач"></div>
         <div class="habit-list" id="tasks-list"></div>
-        <a id="planner-switch" href="?planner=local" style="display:block;text-align:center;padding:20px 0;color:inherit;font-size:14px">Локальные задачи на этом устройстве</a>
+
       </section>
 
       <section class="screen" id="screen-finance" data-screen="finance" hidden>
@@ -97,6 +105,10 @@
             <h1>Финансы</h1>
             <p class="subtitle">Доходы и расходы</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="finance-switch" href="?finance=local">Локальные операции на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="fin-add" type="button" aria-label="Добавить операцию">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -110,7 +122,7 @@
         <h2 class="section-title">Все месяцы · операции</h2>
         <div class="segment" id="fin-filter" role="group" aria-label="Фильтр операций"></div>
         <div class="habit-list" id="fin-list"></div>
-        <a id="finance-switch" href="?finance=local" style="display:block;text-align:center;padding:20px 0;color:inherit;font-size:14px">Локальные операции на этом устройстве</a>
+
       </section>
 
       <section class="screen" id="screen-settings" data-screen="settings" hidden>
@@ -181,6 +193,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=12"></script>
+  <script src="auth.js?v=13"></script>
 </body>
 </html>

@@ -720,7 +720,10 @@
     manage.appendChild(makeButton('Удалить', 'btn btn-danger-soft', function () {
       openDelete(plantId);
     }));
-    panelEl.appendChild(manage);
+    var options = el('details', 'quiet-fold');
+    options.appendChild(el('summary', '', 'Управление растением'));
+    options.appendChild(manage);
+    panelEl.appendChild(options);
 
     var refresh = function () {
       openDetail(plantId);
