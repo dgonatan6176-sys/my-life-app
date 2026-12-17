@@ -356,6 +356,15 @@ export async function init(repo){
   by('reset').onclick=reset
   scope.onchange=()=>{refreshOptions();search()}
   by('add').onclick=()=>editor(kind)
+  repo.openLinked=async id=>{
+    await load()
+    const record=rows.find(r=>r.id===id)
+    if(!record)return
+    by('tabs').querySelector('[value="'+(record.kind==='goal'?'book':record.kind)+'"]').click()
+    scope.value=record.scope
+    reset()
+    show(record)
+  }
   await load()
   by('add').disabled=false
   window.addEventListener('modo-growth-change',load)

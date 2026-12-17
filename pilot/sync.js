@@ -43,7 +43,7 @@ export function reconcile(r,remote) {
   const reading=['page','total','status']
   const competing=r.body.kind==='book' && reading.some(k=>k in local) &&
     reading.some(k=>remote.body[k]!==r.base.body[k]) && reading.some(k=>remote.body[k]!==r.body[k])
-  const conflicts=competing?reading:'image' in r.body ? Object.entries(local).filter(([k,v])=>
+  const conflicts=competing?reading:'image' in r.body ? Object.entries(local).filter(([k,v])=>k!=='modified'&&
     !equalField(remote.body[k],r.base.body[k])&&!equalField(remote.body[k],v))
     :cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>

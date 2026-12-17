@@ -632,6 +632,7 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.openLinked=async id=>{await refresh();openMenu(id)};
   function openMenu(id) {
     var habit = getHabit(id);
     if (!habit) {

@@ -349,3 +349,55 @@ button,input,select,textarea {font-family:inherit}
 #grow-content progress::-moz-progress-bar {background:#648a72;border-radius:8px}
 .stat-growth .stat-labels {margin-top:14px}
 .stat-growth .stat-labels>span::before {display:none}
+
+/* Library */
+.lib-tools,.lib-head,.lib-info,.lib-attachment,.lib-flag,.lib-checks label {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.lib-tools {margin-bottom:14px}
+.lib-tools .field {flex:1;min-width:0;height:46px;font-size:16px}
+#lib-fav,.lib-star,.lib-close {flex:none;width:44px;height:44px;border:0;background:none;color:var(--text-secondary);font:500 24px Manrope,sans-serif;cursor:pointer}
+#lib-fav {border-radius:50%;box-shadow:var(--sh-up-s);background:var(--grad-up)}
+#lib-fav[aria-pressed=true],.lib-star[aria-pressed=true] {color:var(--ochre)}
+#lib-access {margin-bottom:4px}
+.lib-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.lib-filters .field {font-size:14px;width:100%;min-width:0;height:44px;padding-inline:12px 30px;text-overflow:ellipsis}
+#lib-content {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.lib-empty {padding:24px;text-align:center}
+.lib-empty p {margin:8px 0}
+.lib-card {display:flex;align-items:flex-start;padding:0;gap:0;min-width:0}
+.lib-main {flex:1;display:grid;gap:6px;min-width:0;background:none;color:inherit;text-align:left;border:none;font:inherit;cursor:pointer;padding:16px 0 16px 18px;overflow-wrap:anywhere}
+.lib-card .lib-star {margin:6px 6px 0 0}
+.lib-preview,.lib-tags {display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px;line-height:1.55}
+.lib-main small,#lib-dialog small,.lib-preview {color:var(--text-secondary)}
+.lib-main small,#lib-dialog small {font-size:13px;white-space:normal}
+.lib-tags {color:var(--sage);font-size:13px}
+#lib-dialog {margin:auto;width:min(470px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:var(--edge);border-radius:26px;padding:8px 18px 22px;background:var(--bg);color:var(--text);overflow-wrap:anywhere}
+.lib-head {position:sticky;top:-8px;background:var(--bg);z-index:2;padding:6px 0}
+#lib-dialog::backdrop {background:#322e2b55;backdrop-filter:blur(5px)}
+.lib-form,.lib-field {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.lib-field {gap:6px;color:var(--text-secondary);font-size:14px}
+.lib-form .field {width:100%;min-width:0;max-width:100%;font-size:16px}
+.lib-form textarea.field {height:auto;padding:14px;resize:vertical}
+.lib-form .quiet-fold {margin:0}
+.lib-form .lib-info .field {flex:1}
+.lib-form .lib-info {margin:6px 0;gap:2px}
+.lib-text {margin:12px 0;white-space:pre-wrap;line-height:1.55}
+.lib-flag,.lib-checks label {min-height:44px;justify-content:flex-start;gap:12px;cursor:pointer}
+.lib-flag input,.lib-checks input {width:21px;height:21px;flex:none;accent-color:var(--sage)}
+.lib-checks input:checked+span {color:var(--text-secondary);text-decoration:line-through}
+.lib-checks label,.lib-attachment,.lib-jump {border-bottom:1px solid #73655526;padding-block:10px}
+.lib-url,.lib-attachment a,.lib-jump {color:var(--sage);overflow-wrap:anywhere}
+.lib-url,.lib-jump {display:block;text-align:left;background:none;border:0;padding:12px 0;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lib-attachment a:first-child {display:flex;align-items:center;gap:10px;min-width:0}
+.lib-attachment img {width:54px;height:54px;object-fit:cover;border-radius:12px}
+.lib-attachment .chip {display:grid;place-items:center;flex:none;font-size:13px}
+#lib-dialog .sheet-actions {gap:8px;margin-top:18px}
+#lib-dialog .btn {padding-inline:6px;min-width:0}
+#lib-dialog .field-error:empty {display:none}
+#lib-dialog .card-text,#lib-dialog .lib-tags {margin-top:12px;display:block;overflow:visible}
+.lib-warning {font-size:14px;color:var(--clay)}
+@media(min-width:760px){
+  #screen-library>* {max-width:800px;margin-inline:auto}
+  #lib-content {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #lib-content>:not(.lib-card) {grid-column:1/-1}
+  .lib-filters {grid-template-columns:repeat(4,minmax(0,1fr))}
+}

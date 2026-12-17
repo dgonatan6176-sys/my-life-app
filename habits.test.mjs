@@ -119,3 +119,36 @@ test('Offline diary edits preserve a photo added on another device',()=>{
   reconcile(r,{version:2,body:{...b,image:['photo']},deleted_at:null})
   assert.deepEqual(r.body,{kind:'diary',notes:'А',image:['photo']})
 })
+
+import {selectRows,webURL,tags,linkAllowed,asFile} from './library.js'
+const item={kind:'list',title:'Список',createdAt:1,modified:3,tags:['дом'],scope:'private',favorite:true,
+  steps:['aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:Лампа'],image:['%D0%94.txt:YWJj'],category:'Покупки'}
+const second={...item,kind:'note',title:'Адрес',scope:'shared',createdAt:2,modified:2,favorite:false}
+test('Library searches steps, file names and tags, sorts without mutating records',()=>{
+  const rows=[item,second],filters={scope:'all',query:'',sort:'title'}
+  assert.equal(selectRows(rows,filters)[0],second)
+  assert.equal(selectRows(rows,{...filters,sort:'createdAt'})[0],second)
+  assert.equal(selectRows(rows,{...filters,sort:'modified'})[0],item)
+  assert.deepEqual(selectRows(rows,{...filters,scope:'shared'}),[second])
+  assert.deepEqual(selectRows(rows,{...filters,kind:'list',favorite:true,tag:'дом',query:'ЛАМПА Д.txt'}),[item])
+  assert.deepEqual(tags('Дом, #дом, Дом, Уют'),['дом','уют'])
+  assert.equal(rows[0],item)
+})
+test('Library links cannot resolve a private item in a shared card or open script URLs',()=>{
+  assert.equal(linkAllowed('shared',item),false)
+  assert.equal(linkAllowed('shared',second),true)
+  assert.equal(linkAllowed('private',item),true)
+  for(const url of ['javascript:alert(1)','data:text/html,test','file:///tmp','https://user:pass@host/'])assert.equal(webURL(url),'')
+  assert.equal(webURL('https://example.org'),'https://example.org/')
+})
+test('Library downloads original bytes and treats HTML as download only',async()=>{
+  const file=asFile(item.image[0])
+  assert.equal(file.name,'Д.txt')
+  assert.equal(await file.text(),'abc')
+  assert.equal(asFile('example.html:YWJj').type,'application/octet-stream')
+})
+test('Independent checklist marks survive concurrent devices despite timestamp changes',()=>{
+  const row={base:{body:item,version:1,deleted_at:null},body:{...item,modified:5,tick_a:true},deleted:null}
+  reconcile(row,{version:2,body:{...item,modified:4,tick_b:true},deleted_at:null})
+  assert.ok(!row.conflict && row.body.tick_a && row.body.tick_b)
+})

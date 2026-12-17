@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=7'
+import {connect} from './sync.js?v=8'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -18,11 +18,11 @@ function versionLabel(row,prior){
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
 export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
-  const garden=model?.garden, growth=model?.growth, journal=garden||growth
+  const garden=model?.garden, growth=model?.growth, library=model?.library, journal=garden||growth||library
   const plans=catalog==='plans'
-  const db=await connect(uid,rpc,'primary',growth?'growth':garden?'plants':plans?'plans':catalog?'categories':finance?'finance':model?'habits':'tasks')
-  const bar=document.querySelector(growth?'#grow-content':garden?'#plants-list':plans?'#fin-plans':catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
-  const status=document.querySelector(growth?'#screen-growth .subtitle':garden?'#screen-plants .subtitle':plans?'#fin-plan-status':catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
+  const db=await connect(uid,rpc,'primary',library?'library':growth?'growth':garden?'plants':plans?'plans':catalog?'categories':finance?'finance':model?'habits':'tasks')
+  const bar=document.querySelector(library?'#lib-content':growth?'#grow-content':garden?'#plants-list':plans?'#fin-plans':catalog?'#fin-category-tools':finance?'#fin-summary':model?'#habits-list':'#tasks-filter')
+  const status=document.querySelector(library?'#screen-library .subtitle':growth?'#screen-growth .subtitle':garden?'#screen-plants .subtitle':plans?'#fin-plan-status':catalog?'#fin-category-status':finance?'#screen-finance .subtitle':model?'#screen-habits .subtitle':'#screen-planner .subtitle')
   const extra=document.createElement('div')
   const bin=document.createElement('details')
   const tools=document.createElement('div')
@@ -82,7 +82,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     const stamp=JSON.stringify(rows.map(r=>[r.id,r.rev,r.deleted,r.rejected,!!r.conflict,!!r.base?.server_now]))
     if(stamp===last){tick();return}
     last=stamp
-    window.dispatchEvent(new Event(growth?'modo-growth-change':garden?'modo-plants-change':plans?'modo-plans-change':catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
+    window.dispatchEvent(new Event(library?'modo-library-change':growth?'modo-growth-change':garden?'modo-plants-change':plans?'modo-plans-change':catalog?'modo-categories-change':finance?'modo-finance-change':model?'modo-habits-change':'modo-planner-change'))
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
@@ -123,7 +123,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
           countdown.textContent=state.text
           undo.hidden=state.expired
         })
-        card.append(make('p',growth?model.short(r.body):finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
+        card.append(make('p',(growth||library)?model.short(r.body):finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
       }
     }

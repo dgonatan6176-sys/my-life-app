@@ -1270,6 +1270,7 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.openLinked=async id=>{await refresh();openDetails(id)};
   function openDetails(id) {
     var op = getOp(id);
     if (!op) {

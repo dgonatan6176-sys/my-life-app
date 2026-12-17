@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=7">
+  <link rel="stylesheet" href="ivory.css?v=8">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -174,6 +174,43 @@
         <dialog id="grow-dialog" aria-labelledby="grow-heading"></dialog>
       </section>
 
+      <section class="screen" id="screen-library" data-screen="library" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Библиотека</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="lib-add" aria-label="Добавить материал" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="lib-tools">
+          <input type="search" class="field" placeholder="Поиск по библиотеке" aria-label="Поиск по библиотеке" id="lib-query">
+          <button id="lib-fav" type="button" aria-pressed="false" aria-label="Только избранное">☆</button>
+        </div>
+        <div class="segment" id="lib-access" role="group" aria-label="Доступ">
+          <button type="button" class="segment-btn is-active" value="all" aria-pressed="true">Все</button>
+          <button type="button" class="segment-btn" value="private" aria-pressed="false">Личные</button>
+          <button type="button" class="segment-btn" value="shared" aria-pressed="false">Общие</button>
+        </div>
+        <details class="quiet-fold" id="lib-filters">
+          <summary>Фильтры и сортировка</summary>
+          <div class="lib-filters">
+            <select class="field field-select" id="lib-kind" aria-label="Тип"></select>
+            <select class="field field-select" id="lib-category" aria-label="Категория"></select>
+            <select class="field field-select" id="lib-tag" aria-label="Тег"></select>
+            <select class="field field-select" id="lib-sort" aria-label="Сортировка">
+              <option value="modified">По изменению</option><option value="createdAt">По созданию</option>
+              <option value="title">По названию</option><option value="kind">По типу</option>
+            </select>
+          </div>
+          <button id="lib-reset" class="chip" type="button">Сбросить фильтры</button>
+        </details>
+        <div id="lib-content"></div>
+        <dialog id="lib-dialog" aria-labelledby="lib-heading"></dialog>
+      </section>
+
       <section class="screen" id="screen-analytics" data-screen="analytics" hidden>
         <header class="screen-header"><h1>Аналитика</h1><p class="subtitle" id="stats-period"></p></header>
         <div class="segment" id="stats-tabs" role="group" aria-label="Период">
@@ -253,6 +290,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v14q6-1 10 2 4-3 10-2V4q-6-1-10 2v14"/></svg>
           <span>Саморазвитие</span>
         </button>
+        <button class="tab drawer-item" type="button" data-tab="library" aria-label="Библиотека" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M8 4v16M12 7v13M15 5l5 14"/></svg>
+          <span>Библиотека</span>
+        </button>
         <button class="tab drawer-item" type="button" data-tab="analytics" aria-label="Аналитика" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z"/></svg>
           <span>Аналитика</span>
@@ -267,6 +308,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=17"></script>
+  <script src="auth.js?v=18"></script>
 </body>
 </html>

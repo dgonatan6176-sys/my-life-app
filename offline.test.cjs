@@ -34,15 +34,16 @@ test('shell includes every declared static dependency',async()=>{
   for(const name of deps)assert(w.memory.has(origin+name),name)
   assert(w.memory.has(origin+'habit-model.js?v=1'))
   assert(w.memory.has(origin+'plant-model.js?v=1'))
-  assert(w.memory.has(origin+'growth.js?v=1'))
-  assert(w.memory.has(origin+'pilot/sync.js?v=7')&&w.memory.has(origin+'pilot/planner.mjs'))
+  assert(w.memory.has(origin+'library.js?v=1'))
+  assert(w.memory.has(origin+'growth.js?v=2'))
+  assert(w.memory.has(origin+'pilot/sync.js?v=8')&&w.memory.has(origin+'pilot/planner.mjs'))
   assert(![...w.memory.keys()].some(x=>!x.startsWith(origin)||x.includes('test.')))
 })
 test('cached navigation, scripts and font survive network failure',async()=>{
   const w=worker()
   await w.install()
   w.ctx.fetch=async()=>{throw new TypeError('offline')}
-  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=11']){
+  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=12']){
     assert.equal((await w.request(origin+name)).status,200)
   }
 })

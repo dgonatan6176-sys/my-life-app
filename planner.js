@@ -673,6 +673,7 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.openLinked=async id=>{await refreshCloud();openDetails(id)};
   function openDetails(id) {
     var task = getTask(id);
     if (!task) {
