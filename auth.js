@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=13","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","home.js?v=16","menu.js?v=2","analytics.js?v=3"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=13","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","menu.js?v=2","analytics.js?v=3","home.js?v=17"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -315,7 +315,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         try{
           const {mount}=await import('./pilot/ui.js?v=15');
           const {cachedRpc}=await import('./plant-model.js?v=1');
-          const calendar=await import('./calendar.js?v=2');
+          const calendar=await import('./calendar.js?v=3');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'calendar'));
           window.ModoCalendar=await mount(user.id,rpc,calendar);
@@ -352,7 +352,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         try{
           const {mount}=await import('./pilot/ui.js?v=15');
           if(stopped)return;
-          const tools=await import('./task-tools.js?v=1');
+          const tools=await import('./task-tools.js?v=2');
           window.ModoPlanner=await mount(user.id,plannerRpc);
           const planner=window.ModoPlanner;
           planner.tools=tools;

@@ -1,4 +1,4 @@
-import {shift,monthShift,occurs} from './calendar.js?v=2'
+import {shift,monthShift,occurs} from './calendar.js?v=3'
 const rules={none:'Без повтора',daily:'Ежедневно',weekdays:'По дням недели',weekly:'Еженедельно',monthly:'Ежемесячно',yearly:'Ежегодно',custom:'Через несколько дней'}
 const priorityNames={normal:'Обычный',high:'Высокий',low:'Низкий'}
 const sources={habits:['Привычки','ModoHabits'],plants:['Растения','ModoGarden'],finance:['Финансы','ModoFinance'],growth:['Саморазвитие','ModoGrowth'],library:['Библиотека','ModoLibrary'],calendar:['Календарь','ModoCalendar']}

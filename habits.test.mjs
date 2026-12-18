@@ -205,3 +205,25 @@ test('Planner upgrades merge independent edits and protect simultaneous schedule
  reconcile(r,{version:3,body:{...body,assignee:'2',due:'2027-01-03'},deleted_at:null})
  assert.equal(r.conflict.version,3)
 })
+
+test('Home overview uses due tasks and scheduled habits only',()=>{
+ const day='2026-12-18'
+ const p=cal.dayProgress([{due:day,done:true},{due:'2026-12-17'},{due:'2026-12-19',repeat:JSON.stringify({date:day,rule:'daily'})}],
+ [{total:3,complete:false},{total:0},{total:2,complete:true}],day,{progress:h=>h})
+ assert.deepEqual(p,{done:3,total:4})
+})
+test('Seven-day activity excludes other records and future workouts',()=>{
+ const session={kind:'workout',date:'2026-12-31',minutes:'30'}
+ const w=cal.trainingWeek([session,session,{...session,kind:'diary'},{...session,date:'2027-01-06'},{...session,date:'2026-12-29'}],'2027-01-05')
+ assert.equal(w.minutes,60);assert.equal(w.sessions,2)
+ assert.equal(w.days[1].minutes,60)
+})
+test('Home agenda drops past events and completed tasks, respects exceptions and horizon',()=>{
+ const day='2026-12-18'
+ const timing={date:day,mode:'time',from:'08:00',to:'09:00',rule:'daily'}
+ const items=cal.upcoming({calendar:[{title:'Event',kind:'event',timing,'x_2026-12-19':{skip:true}}],
+ planner:[{title:'Done',due:day,done:true},{title:'Call',due:day,time:'12:00'}],
+ series:[{date:day,paused:true},{date:'2026-12-25',category:'Other',amount:100}]},day,'10:00')
+ assert.deepEqual(items.map(x=>x.date),[day,'2026-12-20','2026-12-21'])
+ assert.equal(items[0].title,'Call')
+})

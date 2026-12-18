@@ -416,3 +416,30 @@ test('Unified trash filters both scopes, sorts and expires at 168 server hours',
   b.row.base=null
   assert.equal(ctx.trashRows(groups,'','shared',now).length,1)
 })
+
+test('Home combines agenda, progress, quick actions and activity without changing saved layout',async()=>{
+  const window=new Node(),document=new Node(),nodes={}
+  document.createElement=t=>new Node(t)
+  document.getElementById=k=>nodes[k]??=document.appendChild(new Node(k))
+  document.querySelector=k=>document.getElementById(k)
+  document.getElementById('home-progress').style.setProperty=()=>{}
+  const cal=await import('../calendar.js')
+  const today=cal.shift(new Date().toLocaleDateString('sv-SE'),0)
+  const saved=JSON.stringify([{name:'finance',mode:'hide'},{name:'planner',mode:'full'}])
+  window.ModoData={adapters:{localStorage:()=>({get:()=>saved})},view:()=>({status:'ok',items:[]})}
+  const repo=items=>({view:async()=>({status:'ok',items})})
+  window.ModoCalendar={...repo([{kind:'event',title:'Visit',timing:{date:today,rule:'none',mode:'date'}}]),home:{...cal,time:()=>''}}
+  window.ModoPlanner=repo([{title:'Task',due:today,done:false}])
+  window.ModoGrowth=repo([{kind:'workout',date:today,minutes:35},{kind:'diary',title:'Do not show',date:today}])
+  vm.runInNewContext(source('../home.js'),{document,window,setInterval(){}})
+  await tick()
+  const cards=nodes['home-cards']
+  assert.match(cards.textContent,/Visit/)
+  assert.match(cards.textContent,/35 мин/)
+  assert.doesNotMatch(cards.textContent,/Do not show|Финансы|Не удалось/)
+  assert.match(nodes['home-progress'].textContent,/0 из 1/)
+  let added=false
+  document.getElementById('task-add').addEventListener('click',()=>{added=true})
+  cards.find(n=>n['aria-label']==='Добавить · Задача').click()
+  assert.ok(added)
+})

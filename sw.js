@@ -1,12 +1,12 @@
 'use strict'
 // Only the public application shell. Never intercept Supabase, auth callbacks or arbitrary requests.
-const VERSION='modo-shell-20261218-3'
+const VERSION='modo-shell-20261218-4'
 const root=self.registration.scope
 const assets=[
-  'auth.js?v=22','live.js?v=1','task-tools.js?v=1','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=11',
+  'auth.js?v=23','live.js?v=1','task-tools.js?v=2','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=12',
   'dal.js?v=4','app.js?v=3','habits.js?v=8','planner.js?v=13','finance.js?v=16',
-  'plant-art.js?v=1','plants.js?v=5','settings.js?v=22','home.js?v=16','menu.js?v=2','analytics.js?v=3',
-  'pilot/ui.js?v=15','pilot/sync.js?v=10','calendar.js?v=2','library.js?v=2','growth.js?v=2','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',
+  'plant-art.js?v=1','plants.js?v=5','settings.js?v=22','home.js?v=17','menu.js?v=2','analytics.js?v=3',
+  'pilot/ui.js?v=15','pilot/sync.js?v=10','calendar.js?v=3','library.js?v=2','growth.js?v=2','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',
   'icon-192.png','icon-512.png','apple-touch-icon.png','icon-152.png','icon-167.png','favicon-32.png'
 ]
 const paths=new Set(assets.map(path=>new URL(path,root).href))
@@ -20,7 +20,7 @@ async function install(){
     const type=response.headers.get('content-type')||''
     if(url===shell){
       const html=await response.clone().text()
-      if(!html.includes('id="private-app"')||!html.includes('auth.js?v=22'))throw Error('Unexpected shell')
+      if(!html.includes('id="private-app"')||!html.includes('auth.js?v=23'))throw Error('Unexpected shell')
     }else if(type.includes('text/html'))throw Error('Unexpected login page')
     await cache.put(url,response)
   }

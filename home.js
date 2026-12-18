@@ -425,6 +425,77 @@
   var renderId = 0;
   var slots = [];
 
+  function visit(name,kind){
+    document.querySelector('.tab[data-tab="'+name+'"]')?.click()
+    if(kind)document.querySelector('#grow-tabs [value="'+kind+'"]')?.click()
+  }
+  function actionsCard(){
+    const root=el('div','home-actions')
+    const buttons=[
+      ['Задача','planner','task-add','M5 12l5 5L20 6'],
+      ['Событие','calendar','cal-add','M4 6h16v14H4zM8 4v4m8-4v4M4 11h16M9 15h6m-3-3v6'],
+      ['Операция','finance','fin-add','M9 20V4h5a5 5 0 0 1 0 10H6m0 3h9'],
+      ['Дневник','growth','grow-add','M5 4h14v16H5zM9 4v16m3-11h4m-4 4h3']
+    ]
+    for(const [label,target,id,path] of buttons){
+      const b=el('button','home-action')
+      b.type='button';b.setAttribute('aria-label','Добавить · '+label)
+      const icon=el('span','home-action-icon')
+      icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
+      b.append(icon,el('span','',label))
+      b.addEventListener('click',()=>{
+        visit(target,target==='growth'?'diary':null)
+        if(target==='calendar')window.ModoCalendar?.showDay(dateKey(new Date()))
+        document.getElementById(id)?.click()
+      })
+      root.append(b)
+    }
+    return root
+  }
+  function agendaCard(data,today){
+    const api=window.ModoCalendar
+    const items=api.home.upcoming(data,today,new Date().toTimeString().slice(0,5),window.ModoCategoryName)
+    const root=el('section','glass-card home-card home-agenda')
+    const head=el('button','home-card-head')
+    head.type='button'
+    head.append(el('span','card-title','Ближайшие события'),el('span','home-range','7 дней ›'))
+    function jump(day){visit('calendar');api.showDay(day)}
+    head.onclick=()=>jump(today);root.append(head)
+    if(!items.length)root.append(el('p','home-caption','На ближайшие семь дней событий нет.'))
+    for(const e of items){
+      const row=el('button','agenda-row')
+      row.type='button'
+      const text=el('span','agenda-copy')
+      text.append(el('span','agenda-name',e.title),el('span','agenda-note',[formatDue(e.date,today),
+        {planner:'Задача',event:'Событие',reminder:'Напоминание',series:'По расписанию',plants:'Уход'}[e.type],
+        e.row.scope==='shared'?'Общее':''].filter(Boolean).join(' · ')))
+      row.append(el('span','agenda-mark am-'+e.type),text,el('span','agenda-time',api.home.time(e.timing)))
+      row.onclick=()=>jump(e.date)
+      root.append(row)
+    }
+    return root
+  }
+  function workoutCard(rows,today){
+    const w=window.ModoCalendar.home.trainingWeek(rows,today)
+    const card=makeCard('growth','Тренировки')
+    card.root.addEventListener('click',()=>document.querySelector('#grow-tabs [value="workout"]')?.click())
+    const top=el('span','home-training')
+    const info=el('span','training-info')
+    info.append(el('span','home-big',w.minutes+' мин'),el('span','home-caption','За 7 дней · занятий '+w.sessions))
+    const bars=el('span','training-bars')
+    const max=Math.max(1,...w.days.map(d=>d.minutes))
+    for(const d of w.days){
+      const col=el('span','training-column')
+      const bar=el('span',d.minutes?'training-bar filled':'training-bar')
+      bar.style.height=(d.minutes?Math.max(5,36*d.minutes/max):3)+'px'
+      col.setAttribute('aria-label',formatDue(d.date,today)+' · '+d.minutes+' мин')
+      col.append(bar,el('span','',String(+d.date.slice(8))))
+      bars.append(col)
+    }
+    top.append(info,bars);card.body.append(top)
+    return card.root
+  }
+
   function sectionList() {
     var list = [
       { name: 'habits', title: 'Привычки', note: function (m) { return noteCard('habits', 'Привычки', m); },
@@ -437,6 +508,11 @@
     if (window.ModoPlants) {
       list.push({ name: 'plants', title: 'Растения', note: plantsNote,
         build: function (r, today) { return buildPlantsCard(today, r.items); } });
+    }
+    if(window.ModoCalendar?.home){
+      list.unshift({name:'quick',title:'Быстрые действия',note:actionsCard,build:actionsCard},
+        {name:'agenda',title:'Ближайшие события',note:m=>noteCard('calendar','Ближайшие события',m),build:(r,t)=>agendaCard(r.data,t)})
+      if(window.ModoGrowth)list.splice(4,0,{name:'training',title:'Тренировки',note:m=>noteCard('growth','Тренировки',m),build:(r,t)=>workoutCard(r.items,t)})
     }
     return list;
   }
@@ -460,6 +536,8 @@
         remaining.delete(item.name);
       }
     } catch { return defaults(); }
+    if(remaining.has('quick')){ordered.unshift(remaining.get('quick'));remaining.delete('quick')}
+    if(remaining.has('agenda')){ordered.splice(1,0,remaining.get('agenda'));remaining.delete('agenda')}
     return ordered.concat([...remaining.values()]);
   }
   let layout = readLayout();
@@ -554,6 +632,31 @@
       });
     }
 
+    const reads=new Map()
+    function read(name){
+      if(!reads.has(name))reads.set(name,loadSection(name))
+      return reads.get(name)
+    }
+    async function sectionData(name){
+      if(name==='quick')return {status:'ok'}
+      if(name==='training')return window.ModoGrowth.view()
+      if(name!=='agenda')return read(name)
+      const [calendar,planner,plants]=await Promise.all([window.ModoCalendar.view(),read('planner'),read('plants')])
+      if([calendar,planner,plants].some(x=>!['ok','absent'].includes(x.status)))throw Error('incomplete')
+      return {status:'ok',data:{calendar:calendar.items,planner:planner.items||[],plants:plants.items||[],series:window.ModoFinance?.calendarSeries?.()||[]}}
+    }
+    const summary=document.getElementById('home-progress')
+    if(summary&&window.ModoCalendar?.home){
+      Promise.all([read('planner'),read('habits')]).then(([planner,habits])=>{
+        if(id!==renderId)return
+        const ok=[planner,habits].every(x=>['ok','absent'].includes(x.status))
+        const p=ok?window.ModoCalendar.home.dayProgress(planner.items||[],habits.items||[],today,window.ModoHabits?.model):null
+        summary.hidden=!p?.total
+        if(!p?.total)return
+        summary.textContent='Задачи и привычки · '+p.done+' из '+p.total
+        summary.style.setProperty('--today',Math.round(100*p.done/p.total)+'%')
+      })
+    }
     loadSection('profile').then(function (result) {
       if (id !== renderId) {
         return;
@@ -563,7 +666,7 @@
     });
 
     sections.forEach(function (section, index) {
-      loadSection(section.name).then(function (result) {
+      sectionData(section.name).catch(()=>({status:"read-error"})).then(function (result) {
         if (id !== renderId) {
           return;
         }
@@ -605,6 +708,10 @@
   window.addEventListener('modo-plants-change', render);
   window.addEventListener('modo-plants-day', render);
   window.addEventListener('modo-finance-change', render);
+  for(const name of ['calendar','growth','series','category-labels'])window.addEventListener('modo-'+name+(name==='category-labels'?'':'-change'),render)
+  if(window.ModoCalendar?.home)setInterval(()=>{
+    if(!document.hidden&&!document.getElementById('screen-home').hidden&&!cardsEl.contains(document.activeElement))render()
+  },60000)
 
   render();
 })();

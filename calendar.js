@@ -94,6 +94,41 @@ export function entries(data,dates,scope,helpers={}){
   }
   return list.sort((a,b)=>a.date.localeCompare(b.date)||(a.timing?.from||'').localeCompare(b.timing?.from||'')||a.title.localeCompare(b.title,'ru'))
 }
+// Use local calendar days, including through daylight saving changes.
+export function dayProgress(tasks,habits,day,model){
+ let done=0,total=0
+ for(const item of tasks){
+   if(item.due!==day&&(!item.repeat||item.due<day||!occurs(JSON.parse(item.repeat),day)))continue
+   total++
+   if(item.done||item.due>day)done++
+ }
+ for(const h of habits){
+   if(h.start&&h.start>day)continue
+   const p=model?model.progress(h,day):{total:1,complete:h.done?.[day]}
+   if(p.total){total++;if(p.complete)done++}
+ }
+ return {done,total}
+}
+export function trainingWeek(rows,day){
+ const days=Array.from({length:7},(_,i)=>({date:shift(day,i-6),minutes:0}))
+ let sessions=0,minutes=0
+ for(const r of rows){
+   if(r.kind!=='workout')continue
+   const d=days.find(x=>x.date===r.date)
+   if(!d)continue
+   const n=Number(r.minutes)||0
+   d.minutes+=n;minutes+=n;sessions++
+ }
+ return {sessions,minutes,days}
+}
+export function upcoming(data,day,clock,cat){
+ const dates=Array.from({length:7},(_,i)=>shift(day,i))
+ return entries(data,dates,'all',{cat}).filter(e=>{
+   if(e.done||e.type==='plants'&&e.category!=='Напоминание')return false
+   if(e.date===day&&e.timing?.mode==='time'&&e.timing.to<clock)return false
+   return true
+ }).sort((a,b)=>a.date.localeCompare(b.date)||(a.timing?.from||'24:00').localeCompare(b.timing?.from||'24:00')).slice(0,3)
+}
 const by=id=>document.getElementById('cal-'+id)
 function el(tag,cls='',text){
   const n=document.createElement(tag);n.className=cls
@@ -408,6 +443,8 @@ export async function init(repo){
   by('today').onclick=()=>{selected=today();render()}
   by('settings').onclick=()=>{screen.querySelector('.module-more').open=false;settings()}
   by('exceptions').onclick=()=>{screen.querySelector('.module-more').open=false;exceptions()}
+  repo.home={dayProgress,trainingWeek,upcoming,time:t=>displayTime(t,prefs)}
+  repo.showDay=date=>{resetFilters();view='day';selected=date;render();load()}
   repo.openLinked=async id=>{
     const r=(await repo.view()).items.find(x=>x.id===id)
     if(!r)return
