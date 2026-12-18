@@ -66,7 +66,13 @@ export function entries(data,dates,scope,helpers={}){
     }
     if(module==='calendar'){
       for(const event of instances(r,dates))add(event.date,r.kind,event.title,event.category,event)
-    }else if(module==='planner')add(r.due,'planner',r.title,r.category,{done:r.done})
+    }else if(module==='planner'){
+      const repeat=r.repeat?JSON.parse(r.repeat):null
+      for(const date of dates){
+        if(date!==r.due&&(!repeat||!occurs(repeat,date)||r.done&&date>r.due))continue
+        add(date,'planner',r.title,r.category,{done:r.done||date<r.due,timing:r.time?{mode:'time',from:r.time,to:r.time}:undefined})
+      }
+    }
     else if(module==='habits'){
       for(const date of dates){
         if(date<r.start||!helpers.model)continue
@@ -122,7 +128,7 @@ export function displayTime(t,prefs){
     const h=Number(v.slice(0,2))
     return (h%12||12)+v.slice(2)+(h>=12?' PM':' AM')
   }
-  return time(t.from)+' – '+time(t.to)
+  return t.from===t.to?time(t.from):time(t.from)+' – '+time(t.to)
 }
 export async function init(repo){
   const dialog=by('dialog'),out=by('content'),screen=document.getElementById('screen-calendar')
@@ -402,6 +408,16 @@ export async function init(repo){
   by('today').onclick=()=>{selected=today();render()}
   by('settings').onclick=()=>{screen.querySelector('.module-more').open=false;settings()}
   by('exceptions').onclick=()=>{screen.querySelector('.module-more').open=false;exceptions()}
+  repo.openLinked=async id=>{
+    const r=(await repo.view()).items.find(x=>x.id===id)
+    if(!r)return
+    resetFilters();selected=r.timing.date
+    for(let n=0;n<7&&!occurs(r.timing,selected);n++)selected=shift(selected,1)
+    await load()
+    const event=instances(r,[selected])[0]
+    if(event)details({...event,row:r})
+    else editor({row:r})
+  }
   by('add').onclick=()=>editor()
   by('add').disabled=false
   document.querySelector('[data-tab="calendar"]').addEventListener('click',load)

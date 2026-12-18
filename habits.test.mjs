@@ -175,3 +175,33 @@ test('Calendar scope filters and paused schedules',()=>{
   assert.deepEqual(cal.entries(data,[date],'shared').map(e=>e.type),['series'])
   assert.deepEqual(cal.entries(data,[date],'private').map(e=>e.type),['diary'])
 })
+
+import {advance,nextDue,allowed} from './task-tools.js'
+test('Planner repeat preserves anchor, resets both lists and respects the end date',()=>{
+ const t={due:'2028-01-31',done:false,checks:'+One\n-Two',subtasks:'+Three',repeat:JSON.stringify({date:'2028-01-31',rule:'monthly',until:'2028-03-31'})}
+ assert.equal(advance(t),true)
+ assert.equal(t.due,'2028-02-29')
+ assert.equal(t.checks,'-One\n-Two')
+ assert.equal(t.subtasks,'-Three')
+ assert.equal(nextDue(t),'2028-03-31')
+ advance(t);assert.equal(advance(t),false)
+})
+test('Planner calendar projects weekdays, single deadlines and past completions',()=>{
+ const t={due:'2026-12-21',time:'09:15',title:'Test',scope:'shared',repeat:JSON.stringify({date:'2026-12-18',rule:'weekdays',days:'15',until:''})}
+ const dates=['2026-12-18','2026-12-19','2026-12-21','2026-12-25']
+ assert.equal(nextDue(t),dates[3])
+ const list=cal.entries({planner:[t]},dates,'shared')
+ assert.deepEqual(list.map(e=>e.done),[true,false,false])
+ assert.equal(cal.displayTime(list[0].timing,{clock:'24'}),'09:15')
+ assert.equal(allowed('shared',{scope:'private'}),false)
+ assert.equal(allowed('private',{scope:'shared'}),true)
+})
+test('Planner upgrades merge independent edits and protect simultaneous schedule changes',()=>{
+ const body={title:'Test',notes:'',category:'Дом',done:false,due:'2027-01-01'}
+ const r={body:{...body,priority:'high'},base:{version:1,body,deleted_at:null},deleted:null}
+ reconcile(r,{version:2,body:{...body,assignee:'2'},deleted_at:null})
+ assert.equal(r.body.assignee,'2');assert.equal(r.body.priority,'high')
+ r.body.time='10:30'
+ reconcile(r,{version:3,body:{...body,assignee:'2',due:'2027-01-03'},deleted_at:null})
+ assert.equal(r.conflict.version,3)
+})

@@ -1,6 +1,7 @@
 import {merge} from './planner.mjs'
 
 // A row is also its durable outbox. Only one immutable request per task can be in flight.
+const taskExtra=['time','priority','assignee','repeat','checks','subtasks','links']
 const fields = ['title','due','notes','category','done']
 const moneyFields=['type','amount','category','date','notes']
 const planFields=['amount','category','date','notes','due','offset','archived']
@@ -22,6 +23,7 @@ function diff(a,b) {
   if('amount' in a)return Object.fromEntries(moneyFields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
   if(a.start)return Object.fromEntries(Object.entries(b).filter(([k,v])=>k!=='start'&&v!==a[k]))
   const d = Object.fromEntries(fields.filter(k=>a[k]!==b[k]).map(k=>[k,b[k]]))
+  for(const key of taskExtra)if((a[key]??'')!==(b[key]??''))d[key]=b[key]??''
   if ('done' in d) d.doneAt=b.doneAt
   return d
 }
@@ -44,11 +46,14 @@ export function reconcile(r,remote) {
   const reading=['page','total','status']
   const competing=r.body.kind==='book' && reading.some(k=>k in local) &&
     reading.some(k=>remote.body[k]!==r.base.body[k]) && reading.some(k=>remote.body[k]!==r.body[k])
-  const conflicts=competing?reading:structured(r.body) ? Object.entries(local).filter(([k,v])=>k!=='modified'&&
+  const schedule=['due','repeat','time','done']
+  const overlap='done' in r.body&&schedule.some(k=>k in local)&&schedule.some(k=>
+    (remote.body[k]??'')!==(r.base.body[k]??'')&&(remote.body[k]??'')!==(r.body[k]??''))
+  const conflicts=overlap?schedule:competing?reading:structured(r.body) ? Object.entries(local).filter(([k,v])=>k!=='modified'&&
     !equalField(remote.body[k],r.base.body[k])&&!equalField(remote.body[k],v))
     :cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
-    remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts
+    remote.body[k]!==r.base.body[k]&&remote.body[k]!==v):merge(r.base.body,remote.body,Object.fromEntries(fields.map(k=>[k,r.body[k]]))).conflicts.concat(taskExtra.filter(k=>k in local&&(remote.body[k]??'')!==(r.base.body[k]??'')&&(remote.body[k]??'')!==local[k]))
   if (conflicts.length || remote.deleted_at!==r.base.deleted_at || r.deleted!==r.base.deleted_at) {
     r.conflict=remote
     return

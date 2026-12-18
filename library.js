@@ -411,6 +411,7 @@ export async function init(repo){
   by('query').oninput=()=>{limit=20;render()}
   for(const k of ['kind','tag','category','sort'])by(k).onchange=()=>{limit=20;render()}
   by('reset').onclick=reset
+  repo.openLinked=async id=>{await load();const item=rows.find(r=>r.id===id);if(item)await show(item)}
   by('add').onclick=()=>editor()
   await load()
   by('add').disabled=false

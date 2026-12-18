@@ -204,7 +204,7 @@
     if (a.due !== b.due) {
       return a.due < b.due ? -1 : 1;
     }
-    return a.createdAt - b.createdAt;
+    return (a.time||"99:99").localeCompare(b.time||"99:99")||a.createdAt-b.createdAt;
   }
 
   function buildGroup(label, kind, items, today, showWhen) {
@@ -213,6 +213,7 @@
     items.slice(0, MAX_ROWS).forEach(function (task) {
       var row = el('span', 'hp-item' + (kind === 'overdue' ? ' is-overdue' : ''));
       row.appendChild(el('span', 'hp-title', task.title));
+      if(task.time)row.appendChild(el('span','hp-when',task.time));
       if(task.scope==='shared')row.appendChild(el('span','hp-when','Общее'));
       if (showWhen) {
         row.appendChild(el('span', 'hp-when', formatDue(task.due, today)));
@@ -243,8 +244,9 @@
     }
 
     var horizon = addDays(today, UPCOMING_DAYS);
-    var overdue = active.filter(function (t) { return t.due && t.due < today; }).sort(byDueThenCreated);
-    var todays = active.filter(function (t) { return t.due === today; }).sort(byDueThenCreated);
+    const nowTime=new Date().toTimeString().slice(0,5);
+    var overdue = active.filter(function (t) { return t.due && (t.due < today||t.due===today&&t.time&&t.time<nowTime); }).sort(byDueThenCreated);
+    var todays = active.filter(function (t) { return t.due === today&&(!t.time||t.time>=nowTime); }).sort(byDueThenCreated);
     var upcoming = active.filter(function (t) { return t.due && t.due > today && t.due <= horizon; }).sort(byDueThenCreated);
 
     if (overdue.length) {

@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=9'
+import {connect} from './sync.js?v=10'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)
@@ -13,7 +13,7 @@ function versionLabel(row,prior){
   if(row.deleted_at)return 'Удаление'
   if(prior?.deleted_at)return 'Возврат из корзины'
   if(!prior)return 'Создание'
-  const names={title:'название',notes:'заметки',category:'категория',due:'срок',done:'статус',amount:'сумма',type:'тип',date:'дата'}
+  const names={title:'название',notes:'заметки',category:'категория',due:'срок',time:'время',priority:'приоритет',assignee:'исполнитель',repeat:'повторение',checks:'чек-лист',subtasks:'подзадачи',links:'связи',done:'статус',amount:'сумма',type:'тип',date:'дата'}
   const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
@@ -132,7 +132,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
   const tick=()=>timers.forEach(update=>update())
   if(typeof setInterval==='function')setInterval(tick,30000)
   document.addEventListener('visibilitychange',tick)
-  const describe=plans?(b=>[b.type==='goal'?b.notes:'Бюджет',b.date,b.due,b.category?(window.ModoCategoryName?.(b.category)??b.category):b.type==='goal'?'Разница доходов и расходов':'Все расходы',b.amount/100+' ₽',b.offset?'Поправка '+b.offset/100+' ₽':'',b.archived?'Архив':''].filter(Boolean).join(' · ')):catalog?(b=>[b.title,b.category==='income'?'Доход':'Расход',b.notes==='archived'?'Архив':'Активна'].join(' · ')):finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),window.ModoCategoryName?.(b.category)??b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.category,body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
+  const describe=plans?(b=>[b.type==='goal'?b.notes:'Бюджет',b.date,b.due,b.category?(window.ModoCategoryName?.(b.category)??b.category):b.type==='goal'?'Разница доходов и расходов':'Все расходы',b.amount/100+' ₽',b.offset?'Поправка '+b.offset/100+' ₽':'',b.archived?'Архив':''].filter(Boolean).join(' · ')):catalog?(b=>[b.title,b.category==='income'?'Доход':'Расход',b.notes==='archived'?'Архив':'Активна'].join(' · ')):finance?((b,deleted)=>[deleted?'Удалено':'',b.type==='income'?'Доход':'Расход',(b.amount/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'}),window.ModoCategoryName?.(b.category)??b.category,b.date,b.notes].filter(Boolean).join(' · ')):model?.describe||((body,deleted)=>[deleted?'Удалено':'',body.title,body.notes,body.due,body.time,body.category,window.ModoPlanner?.tools?.label({...body,scope:body.assignee?'shared':'private'},window.ModoPlanner.seat),body.subtasks,body.checks,body.links?'Связей: '+body.links.split(',').length:'',body.done?'Выполнено':'Активно'].filter(Boolean).join(' · '))
   const items=rows=>rows.filter(r=>!r.deleted&&!r.rejected&&!r.conflict)
     .map(r=>({...r.body,id:r.id,rev:r.rev,scope:r.shared?'shared':'private'}))
     .map(item=>garden?model.decode(item):item)
@@ -244,7 +244,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
           card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+' · '+(v.changed_by===uid?'Вы':'Второй участник'),'card-title'),
             make('p',stampText(v.changed_at)+' · '+(model?.versionLabel||versionLabel)(v,versions[i+1]),'card-text'),
             make('p',describe(v.body,v.deleted_at),'task-notes'))
-          const different=journal?false:finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done'].some(k=>v.body[k]!==head.body[k])
+          const different=journal?false:finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done','time','priority','assignee','repeat','checks','subtasks','links'].some(k=>v.body[k]!==head.body[k])
           if(i && ready && !v.deleted_at && different){
             const feedback=make('p','','card-text')
             const restore=button('Восстановить версию № '+v.version,async()=>{

@@ -2,6 +2,7 @@
   'use strict';
 
   var cloud = window.ModoPlanner;
+  var tools=cloud?.tools;
   var repo = cloud || window.ModoData.repo('planner');
   var guard = repo.guard;
   var lastError = '';
@@ -125,7 +126,7 @@
   }
 
   function isOverdue(task) {
-    return !task.done && !!task.due && task.due < dateKey(new Date());
+    return !task.done && !!task.due && (task.due < dateKey(new Date()) || (task.due===dateKey(new Date()) && !!task.time && task.time<new Date().toTimeString().slice(0,5)));
   }
 
   function normCategory(value) {
@@ -297,7 +298,9 @@
       }
       return a.due < b.due ? -1 : 1;
     }
-    return a.createdAt - b.createdAt;
+    if((a.time||'')!==(b.time||''))return (a.time||'99:99').localeCompare(b.time||'99:99');
+    const rank={high:0,normal:1,low:2};
+    return (rank[a.priority]??1)-(rank[b.priority]??1)||a.createdAt-b.createdAt;
   }
 
   function visibleTasks() {
@@ -358,7 +361,7 @@
       return;
     }
     var snap = snapshot();
-    task.done = !task.done;
+    if(!tools?.advance(task))task.done = !task.done;
     task.doneAt = task.done ? Date.now() : 0;
     if (!(await persist(task))) {
       restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
@@ -370,7 +373,7 @@
     if (!task.due) {
       return 'Без срока';
     }
-    return (isOverdue(task) ? 'Просрочено · ' : '') + formatDue(task.due);
+    return (isOverdue(task) ? 'Просрочено · ' : '') + formatDue(task.due)+(task.time?' · '+task.time:'');
   }
 
   function buildRow(task) {
@@ -394,6 +397,12 @@
     if(cloud)meta.appendChild(el('span','task-cat',task.scope==='shared'?'Общее':'Личное'));
     meta.appendChild(el('span', 'task-due', dueLabel(task)));
     info.appendChild(meta);
+    const details=tools?.label(task,cloud.seat);
+    if(details){
+      const sub=el('span','pt-meta',details);
+      if(task.priority==='high')sub.classList.add('pt-high');
+      info.appendChild(sub);
+    }
     info.addEventListener('click', function () {
       openDetails(task.id);
     });
@@ -446,7 +455,7 @@
     var lastGroup;
     items.forEach(function (task) {
       var group = task.done ? 'Выполненные' : !task.due ? 'Без срока' :
-        task.due < today ? 'Просрочено' : task.due === today ? 'Сегодня' :
+        isOverdue(task) ? 'Просрочено' : task.due === today ? 'Сегодня' :
         task.due === addDays(today, 1) ? 'Завтра' : 'Позже';
       if (lastGroup !== group) listEl.appendChild(el('h2', 'day-group', group));
       lastGroup = group;
@@ -569,6 +578,10 @@
         title.focus();
         return;
       }
+      var patch={};
+      try{if(extras)patch=extras()}catch(e){
+        saveError.textContent=e.message;saveError.hidden=false;saveError.scrollIntoView({block:'nearest'});return;
+      }
       var dueValue = isValidKey(due.value) ? due.value : '';
       var snap = snapshot();
       if (task) {
@@ -578,13 +591,14 @@
           closeSheet();
           return;
         }
+        Object.assign(current,patch);
         current.title = name;
         current.notes = notes.value.trim();
         current.due = dueValue;
         current.category = normCategory(cat.value);
       } else {
         tasks.push({
-          ...(cloud ? {scope:scope.value} : {}),
+          ...patch,...(cloud ? {scope:scope.value} : {}),
           id: newId(),
           title: name,
           notes: notes.value.trim(),
@@ -619,6 +633,7 @@
     form.appendChild(catLabel);
     form.appendChild(cat);
     if(cloud && !task)form.append(el('label','field-label','Доступ'),scope);
+    var extras=tools?.editor(form,task,scope,due,cloud.seat);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -632,7 +647,7 @@
     box.textContent = '';
 
     if (confirming) {
-      box.appendChild(el('p', 'confirm-text', cloud ? 'Переместить задачу в корзину на всех устройствах? Восстановление доступно 7 дней.' : 'Удалить задачу? Это действие нельзя отменить.'));
+      box.appendChild(el('p', 'confirm-text', cloud ? ('Переместить '+(task.repeat?'всю серию':'задачу')+' в корзину '+(task.scope==='shared'?'у обоих участников':'на всех устройствах')+'? Восстановление доступно 7 дней.') : 'Удалить задачу? Это действие нельзя отменить.'));
       var confirmRow = el('div', 'sheet-actions');
       confirmRow.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderDetailActions(box, task, false);
@@ -654,7 +669,7 @@
     }
 
     var toggle = makeButton(
-      task.done ? 'Вернуть в активные' : 'Отметить выполненной',
+      task.done ? 'Вернуть в активные' : tools?.nextDue(task)?'Выполнить · далее '+formatDue(tools.nextDue(task)):'Отметить выполненной',
       'btn ' + (task.done ? 'btn-secondary' : 'btn-primary') + ' btn-wide',
       function () {
         toggleDone(task.id);
@@ -696,6 +711,12 @@
       panelEl.appendChild(el('p', 'task-notes is-empty', 'Заметок нет'));
     }
 
+    tools?.detail(panelEl,task,cloud.seat,async(key,value)=>{
+      if(saving)return;
+      const updated={...task,[key]:value};
+      if(await persist(updated)) {render();openDetails(id)}
+      else {closeSheet();await refreshCloud();render()}
+    },closeSheet);
     var box = el('div', 'menu-actions');
     renderDetailActions(box, task, false);
     panelEl.appendChild(box);
@@ -706,6 +727,7 @@
 
   /* ---------- Подключение событий ---------- */
 
+  if(tools)setInterval(()=>{if(!document.hidden&&sheetEl.hidden&&tasks.some(t=>!t.done&&t.time))render()},60000);
   addBtn.addEventListener('click', function () {
     if(saving)return;
     openEditor(null);
