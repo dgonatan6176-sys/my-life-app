@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=12","finance.js?v=15","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","home.js?v=15","menu.js?v=2","analytics.js?v=3"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=12","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","home.js?v=15","menu.js?v=2","analytics.js?v=3"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -42,7 +42,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   const endpoint='https://npnuaogzekglcefjsksl.supabase.co/auth/v1';
   const apikey='sb_publishable_xuIDas7X7SCz0_kah_b5pA_FU1rB1lG';
   const key='modo.auth.v1', password=by('secret'), email=by('mail'), message=by('msg');
-  let mode='login', pending, active, timer, stopped=false;
+  let live, mode='login', pending, active, timer, stopped=false;
   const offlineLimit=24*60*60*1000;
   let reconnect=false;
   function canResume(session,now=Date.now()){
@@ -140,12 +140,14 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   }
   function closeApp(){
     stopped=true;
+    live?.stop();
     clearTimeout(timer);
     document.body.replaceChildren();
     location.reload();
   }
   function watch(session){
     active=session;
+    live?.update();
     clearTimeout(timer);
     const wait=reconnect?30000:Math.max(10000,session.until-Date.now()-60000);
     timer=setTimeout(check,Math.min(wait,Math.max(1000,session.verifiedAt+offlineLimit-Date.now())));
@@ -196,6 +198,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   async function logout(){
     if((window.ModoCalendar?.hasPending||window.ModoLibrary?.hasPending||window.ModoGrowth?.hasPending||window.ModoGarden?.hasPending||window.ModoPlanner?.hasPending||window.ModoHabits?.hasPending||window.ModoPlans?.hasPending||window.ModoCategories?.hasPending||window.ModoFinance?.hasPending) && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
     stopped=true;
+    live?.stop();
     clearTimeout(timer);
     const saved=read();
     document.body.textContent='Выходим…';
@@ -369,6 +372,11 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
     }
     if(!stopped){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.();window.ModoPlans?.sync?.();window.ModoCategories?.sync?.();window.ModoFinance?.sync?.();window.ModoGarden?.sync?.();window.ModoGrowth?.sync?.();window.ModoLibrary?.sync?.();window.ModoCalendar?.sync?.()}
+    if(!stopped&&window.WebSocket){
+      import('./live.js?v=1').then(({startLive})=>{
+        if(!stopped)live=startLive(user.id,endpoint,apikey,()=>stopped||reconnect?null:read());
+      }).catch(()=>{}); // Normal polling remains available.
+    }
     if(['local','cloud'].includes(plantMode))document.querySelector('[data-tab="plants"]').click();
     if(financeMode==='local'){
       const link=document.querySelector('#finance-switch');

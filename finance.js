@@ -1364,6 +1364,7 @@
     seriesSection.append(seriesTitle,seriesNote,seriesList);
     seriesSection.className='glass-card series-fold';
     document.getElementById('fin-plan-status').before(seriesSection);
+    cloud.refreshSeries=loadSeries;
     drawSeries();loadSeries();
     window.addEventListener('online',loadSeries);
     document.addEventListener('visibilitychange',loadSeries);

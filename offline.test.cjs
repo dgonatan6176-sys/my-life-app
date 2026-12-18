@@ -34,6 +34,7 @@ test('shell includes every declared static dependency',async()=>{
   for(const name of deps)assert(w.memory.has(origin+name),name)
   assert(w.memory.has(origin+'habit-model.js?v=1'))
   assert(w.memory.has(origin+'plant-model.js?v=1'))
+  assert(w.memory.has(origin+'live.js?v=1'))
   assert(w.memory.has(origin+'calendar.js?v=1'))
   assert(w.memory.has(origin+'library.js?v=1'))
   assert(w.memory.has(origin+'growth.js?v=2'))
@@ -137,4 +138,45 @@ test('General analytics includes only workout data in the requested period',()=>
   assert.equal(result.value,'35 мин')
   assert.deepEqual(result.pairs.map(x=>x[1]),[2,1])
   assert.equal(result.rows.length,2)
+})
+
+test('Realtime isolates signals, batches duplicate changes and resumes after offline or token rotation',async()=>{
+  const {startLive}=await import('./live.js')
+  const sockets=[],jobs=new Map(),events={},calls=[]
+  let token='first',id=0
+  const env={
+    navigator:{onLine:true},
+    WebSocket:class{
+      constructor(url){this.url=url;sockets.push(this)}
+      send(raw){this.sent=JSON.parse(raw)}
+      close(){this.closed=true}
+      reply(event,payload){this.onmessage({data:JSON.stringify({event,topic:this.sent.topic,ref:this.sent.ref,payload})})}
+    },
+    setTimeout(fn,ms){jobs.set(++id,{fn,ms});return id},clearTimeout(k){jobs.delete(k)},
+    setInterval(){},clearInterval(){},
+    addEventListener(k,fn){events[k]=fn},removeEventListener(k){delete events[k]},
+    ModoFinance:{sync(){calls.push('finance')},refreshSeries(){calls.push('series')}},
+    ModoPlanner:{sync(){calls.push('tasks')}}
+  }
+  env.document=env
+  function flush(){
+    for(const [key,x] of jobs)if(x.ms===160){jobs.delete(key);x.fn()}
+  }
+  const live=startLive('a','https://example.invalid/auth/v1','public',()=>({uid:'a',access:token,until:Date.now()+60000}),env)
+  const s=sockets[0];s.onopen()
+  assert.equal(s.sent.payload.config.postgres_changes[0].filter,'recipient=eq.a')
+  assert.equal(s.url.includes(token),false)
+  s.reply('phx_reply',{status:'ok'});flush()
+  assert.deepEqual(calls.sort(),['finance','series','tasks']);calls.length=0
+  const signal=(recipient,module)=>s.reply('postgres_changes',{data:{schema:'modo_live',table:'signals',record:{recipient,module}}})
+  signal('b','tasks');signal('a','constructor');signal('a','finance');signal('a','finance');flush()
+  assert.deepEqual(calls,['finance'])
+  token='second';live.update()
+  assert.ok(s.closed);sockets[1].onopen();assert.equal(sockets[1].sent.payload.access_token,'second')
+  env.navigator.onLine=false;events.offline();assert.ok(sockets[1].closed)
+  env.navigator.onLine=true;events.online();assert.equal(sockets.length,3)
+  env.hidden=true;events.visibilitychange();assert.ok(sockets[2].closed)
+  env.hidden=false;events.visibilitychange();sockets[3].onerror()
+  assert.ok([...jobs.values()].some(x=>x.ms>=1200&&x.ms<1700))
+  live.stop();assert.equal(jobs.size,0);assert.equal(Object.keys(events).length,0)
 })
