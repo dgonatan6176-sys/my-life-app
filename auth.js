@@ -87,7 +87,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261217-7')throw Error('incomplete');
+      if(!ready.complete||ready.version!=='modo-shell-20261218-1')throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
@@ -253,7 +253,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       if(src.startsWith('finance.js')&&financeMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           if(stopped)return;
           window.ModoCategories=await mount(user.id,(action,body)=>plannerRpc(action,body,'categories'),null,false,true);
           window.ModoPlans=await mount(user.id,(action,body)=>plannerRpc(action,body,'plans'),null,false,'plans');
@@ -268,7 +268,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('habits.js')&&habitMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           const model=await import('./habit-model.js?v=1');
           if(stopped)return;
           window.ModoHabits=await mount(user.id,(action,body)=>plannerRpc(action,body,'habits'),model);
@@ -282,7 +282,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const growth=await import('./growth.js?v=2');
           if(stopped)return;
@@ -296,7 +296,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const library=await import('./library.js?v=1');
           if(stopped)return;
@@ -310,7 +310,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const calendar=await import('./calendar.js?v=1');
           if(stopped)return;
@@ -330,7 +330,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           document.querySelector('#screen-plants .subtitle').textContent='Только на этом устройстве';
         }
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           const model=await import('./plant-model.js?v=1');
           if(stopped)return;
           const rpc=model.cachedRpc((action,body)=>plannerRpc(action,body,'plants'));
@@ -347,7 +347,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=13');
+          const {mount}=await import('./pilot/ui.js?v=14');
           if(stopped)return;
           window.ModoPlanner=await mount(user.id,plannerRpc);
         }catch{

@@ -44,7 +44,7 @@ test('cached navigation, scripts and font survive network failure',async()=>{
   const w=worker()
   await w.install()
   w.ctx.fetch=async()=>{throw new TypeError('offline')}
-  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=13']){
+  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=14']){
     assert.equal((await w.request(origin+name)).status,200)
   }
 })

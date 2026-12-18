@@ -449,3 +449,11 @@ button,input,select,textarea {font-family:inherit}
 #cal-dialog .cal-line h2{max-height:16vh;overflow:auto}
 .cal-selected h2:before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 3px 0;border-radius:50%;background:#847567}
 .cal-jump input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+
+#modo-trash:not([open]){display:block}
+#modo-trash summary{cursor:pointer;min-height:44px;line-height:44px}
+#modo-trash[open]>.card-text{margin:10px 0}
+#modo-trash .trash-filters{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+#modo-trash select{min-width:0;flex:1 1 146px;font-size:16px}
+.trash-item{display:grid;gap:7px;overflow-wrap:anywhere;padding:16px 0;border-top:1px solid #88746133}
+.trash-item .chip{justify-self:start;min-height:44px;margin-top:4px}

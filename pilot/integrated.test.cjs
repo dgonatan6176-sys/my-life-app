@@ -397,3 +397,22 @@ test('trash uses server time and never starts a countdown before acknowledgement
   assert.equal(ctx.remaining(row,deadline).expired,true)
   assert.equal(ctx.remaining(row,deadline+1).expired,true)
 })
+
+test('Unified trash filters both scopes, sorts and expires at 168 server hours',()=>{
+  const ctx=vm.createContext({})
+  vm.runInContext(source('ui.js').split('export async')[0].replace(/^import .*\n/,''),ctx)
+  const now=Date.parse('2026-12-18T12:00:00Z')
+  function item(source,scope,h){
+    const deleted=new Date(now-h*3600000).toISOString()
+    return {source,scope,row:{deleted,base:{deleted_at:deleted,server_now:deleted}}}
+  }
+  const a=item('A','private',10),b=item('B','shared',1),expired=item('B','private',168)
+  const groups=new Map([['A',[a]],['B',[expired,b]]])
+  assert.deepEqual(Array.from(ctx.trashRows(groups,'','',now)),[b,a])
+  assert.deepEqual(Array.from(ctx.trashRows(groups,'A','private',now)),[a])
+  assert.equal(ctx.trashRows(groups,'A','shared',now).length,0)
+  b.row.clockOffset=167*3600000
+  assert.equal(ctx.trashRows(groups,'','shared',now).length,0)
+  b.row.base=null
+  assert.equal(ctx.trashRows(groups,'','shared',now).length,1)
+})

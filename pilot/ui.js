@@ -17,6 +17,72 @@ function versionLabel(row,prior){
   const changed=Object.keys(names).filter(k=>row.body[k]!==prior.body[k])
   return changed.length?'Изменены поля · '+changed.map(k=>names[k]).join(', '):'Изменение'
 }
+
+// Shared view uses the same revision-checked actions as the module bins.
+function trashRows(groups,source,scope,now=Date.now()){
+  return [...groups.values()].flat()
+    .filter(x=>(!source||x.source===source)&&(!scope||x.scope===scope)&&!remaining(x.row,now).expired)
+    .sort((a,b)=>Date.parse(b.row.deleted)-Date.parse(a.row.deleted))
+}
+function registerBin(source,make){
+  const root=document.getElementById?.('modo-trash')
+  if(root?.tagName!=='DETAILS')return ()=>{}
+  if(!root.publishBin){
+    const groups=new Map()
+    const title=root.querySelector('summary'),module=root.querySelector('[name=module]')
+    const access=root.querySelector('[name=access]'),list=root.querySelector('.trash-list')
+    const note=root.querySelector('[role=status]')
+    let ticks=[]
+    let total=0
+    function draw(){
+      const all=trashRows(groups,'','')
+      total=all.length
+      title.textContent='Корзина · '+all.length
+      ticks=[]
+      list.replaceChildren()
+      if(!root.open)return
+      const rows=trashRows(groups,module.value,access.value)
+      if(!rows.length)list.append(make('p',all.length?'По этим фильтрам записей нет.':'Корзина пуста.','card-text'))
+      for(const item of rows){
+        const card=make('article','','trash-item')
+        const time=make('p','','card-text')
+        const update=()=>{time.textContent=remaining(item.row).text}
+        ticks.push(update);update()
+        const undo=make('button','Восстановить','chip')
+        undo.type='button'
+        undo.onclick=async()=>{
+          if(remaining(item.row).expired){draw();return}
+          if(item.scope==='shared'&&!confirm('Вернуть общую запись для обоих участников?'))return
+          undo.disabled=true
+          try{
+            note.textContent='Восстанавливаем…'
+            note.textContent=await item.restore()
+          }catch{note.textContent='Не удалось восстановить. Проверьте срок и обновите раздел.'}
+          finally{undo.disabled=false}
+        }
+        card.append(make('p',item.source+' · '+(item.scope==='shared'?'Общее':'Личное'),'card-text'),
+          make('p',item.title,'card-title'),time,undo)
+        list.append(card)
+      }
+    }
+    root.publishBin=(name,items)=>{
+      if(!groups.has(name)){
+        const option=make('option',name);option.value=name;module.append(option)
+      }
+      groups.set(name,items)
+      draw()
+    }
+    root.ontoggle=module.onchange=access.onchange=()=>{note.textContent='';draw()}
+    const refresh=()=>{
+      if(trashRows(groups,'','').length!==total)draw()
+      else ticks.forEach(t=>t())
+    }
+    setInterval(refresh,30000)
+    document.addEventListener('visibilitychange',refresh)
+  }
+  return items=>root.publishBin(source,items)
+}
+
 export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
   const garden=model?.garden, growth=model?.growth, library=model?.library, calendar=model?.calendar, journal=garden||growth||library||calendar
   const plans=catalog==='plans'
@@ -47,6 +113,8 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     }
     return b
   }
+  const sourceName=calendar?'Календарь':library?'Библиотека':growth?'Саморазвитие':garden?'Растения':finance?'Финансы':model?'Привычки':'Планер'
+  const publish=catalog?()=>{}:registerBin(sourceName,make)
   const trash=button('Корзина',()=>{
     bin.open=!bin.open
     if(menu&&bin.open){
@@ -86,6 +154,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
     extra.replaceChildren()
     bin.replaceChildren(summary)
     timers=[]
+    const deletedItems=[]
     let count=0
     for(const r of rows){
       if(!r.deleted&&!r.conflict&&!r.rejected)continue
@@ -116,17 +185,29 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         count++
         const countdown=make('p','','card-text')
         const undo=button('Восстановить',async()=>{
-          if(journal||!remaining(r).expired)await apply('restore')
+          if(catalog||!remaining(r).expired)await apply('restore')
         })
         timers.push(()=>{
-          const state=journal?{text:r.base?.deleted_at?'Можно восстановить':'Ожидает синхронизации',expired:false}:remaining(r)
+          const state=catalog?{text:r.base?.deleted_at?'Можно восстановить':'Ожидает синхронизации',expired:false}:remaining(r)
           countdown.textContent=state.text
           undo.hidden=state.expired
         })
         card.append(make('p',(growth||library||calendar)?model.short(r.body):finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
+        deletedItems.push({row:r,source:sourceName,
+          title:card.firstChild?.textContent||r.body.title,scope:r.shared?'shared':'private',
+          restore:async()=>{
+            if(remaining(r).expired)throw Error('expired')
+            await db.edit(r,r.body,null,r.shared,'restore')
+            notify(await db.list())
+            await sync()
+            const latest=(await db.list()).find(x=>x.id===r.id)
+            if(!latest||latest.deleted||latest.conflict||latest.rejected)return 'Проверьте запись в разделе «'+sourceName+'». Возможно, срок истёк.'
+            return db.pending(latest)?'Запрос сохранён на устройстве. При подключении сервер проверит срок.':'Восстановлено · '+sourceName
+          }})
       }
     }
+    publish(deletedItems)
     trash.textContent='Корзина · '+count
     bin.hidden=!count
     trash.hidden=!count

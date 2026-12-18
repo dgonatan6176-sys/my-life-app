@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=9">
+  <link rel="stylesheet" href="ivory.css?v=10">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -267,6 +267,16 @@
           <p class="subtitle">Профиль и данные</p>
         </header>
         <div class="glass-card set-card" id="set-profile"></div>
+        <details class="glass-card set-card" id="modo-trash">
+          <summary class="card-title">Корзина</summary>
+          <p class="card-text">Вернуть запись можно в течение 7 суток после подтверждения удаления сервером. Затем запись, история и вложения удаляются безвозвратно.</p>
+          <div class="trash-filters">
+            <select class="field field-select" name="module" aria-label="Раздел корзины"><option value="">Все разделы</option></select>
+            <select class="field field-select" name="access" aria-label="Доступ к записям"><option value="">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option></select>
+          </div>
+          <p class="card-text" role="status"></p>
+          <div class="trash-list"></div>
+        </details>
         <div class="glass-card set-card" id="set-backup"></div>
         <div class="glass-card set-card"><p id="account-name" style="overflow-wrap:anywhere"></p><p class="card-text" id="offline-state" role="status">Проверяем доступ без интернета…</p><button type="button" class="btn btn-primary" id="sign-out">Выйти из аккаунта</button><p role="status" id="logout-status"></p></div>
         <div class="glass-card set-card" id="set-about"></div>
@@ -345,6 +355,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=19"></script>
+  <script src="auth.js?v=20"></script>
 </body>
 </html>
