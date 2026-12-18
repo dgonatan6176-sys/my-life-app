@@ -9,8 +9,9 @@ function equalField(a,b) {
   return !!a && !!b && typeof a==='object' && typeof b==='object' &&
     Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>a[k]===b[k])
 }
+const structured=body=>'image' in body||'timing' in body
 function diff(a,b) {
-  if('image' in a){
+  if(structured(a)){
     const patch={}
     for(const k of new Set([...Object.keys(a),...Object.keys(b)])){
       if(!equalField(a[k]??null,b[k]??null))patch[k]=b[k]??null
@@ -43,7 +44,7 @@ export function reconcile(r,remote) {
   const reading=['page','total','status']
   const competing=r.body.kind==='book' && reading.some(k=>k in local) &&
     reading.some(k=>remote.body[k]!==r.base.body[k]) && reading.some(k=>remote.body[k]!==r.body[k])
-  const conflicts=competing?reading:'image' in r.body ? Object.entries(local).filter(([k,v])=>k!=='modified'&&
+  const conflicts=competing?reading:structured(r.body) ? Object.entries(local).filter(([k,v])=>k!=='modified'&&
     !equalField(remote.body[k],r.base.body[k])&&!equalField(remote.body[k],v))
     :cash&&terms.some(k=>k in local)&&terms.some(k=>remote.body[k]!==r.base.body[k])&&terms.some(k=>remote.body[k]!==r.body[k])?
     terms:r.body.start||cash?Object.entries(diff(r.base.body,r.body)).filter(([k,v])=>
@@ -95,13 +96,13 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
       if (r.conflict) {
         if (!decision) throw Error('stale')
         const local=r.body
-        const recordPatch="image" in local?diff(r.base.body,local):null
+        const recordPatch=structured(local)?diff(r.base.body,local):null
         if(local.kind==='book' && ['page','total','status'].some(k=>k in recordPatch)){
           for(const k of ['page','total','status'])recordPatch[k]=local[k]
         }
         accept(r,r.conflict)
         if (decision==='local') {
-          r.body='image' in local ? {...r.body,...recordPatch} : local
+          r.body=structured(local) ? {...r.body,...recordPatch} : local
           r.deleted=deleted
         }
       } else {

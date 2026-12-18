@@ -152,3 +152,26 @@ test('Independent checklist marks survive concurrent devices despite timestamp c
   reconcile(row,{version:2,body:{...item,modified:4,tick_b:true},deleted_at:null})
   assert.ok(!row.conflict && row.body.tick_a && row.body.tick_b)
 })
+
+import * as cal from './calendar.js'
+test('Calendar boundaries and recurrence across months',()=>{
+  assert.deepEqual(cal.period('2026-01-01','week',7),['2025-12-28','2026-01-03'])
+  assert.deepEqual(cal.period('2024-02-29','list'),['2024-02-01','2024-02-29'])
+  assert.ok(cal.occurs({date:'2024-02-29',rule:'yearly'},'2025-02-28'))
+  assert.ok(cal.occurs({date:'2026-01-31',rule:'monthly'},'2026-02-28'))
+  assert.ok(cal.occurs({date:'2026-03-28',rule:'custom',step:'2'},'2026-03-30'))
+})
+test('Calendar exceptions can cross months, skip and revert independently',()=>{
+  const timing={date:'2026-01-31',rule:'weekly'}
+  const row={timing,'x_2026-01-31':{date:'2026-02-01'},'x_2026-02-07':{skip:true}}
+  const dates=['2026-01-31','2026-02-01','2026-02-07','2026-02-14']
+  assert.deepEqual(cal.instances(row,dates).map(e=>e.date).sort(),[dates[1],dates[3]])
+  row['x_2026-02-07']=null
+  assert.equal(cal.instances(row,[dates[2]]).length,1)
+})
+test('Calendar scope filters and paused schedules',()=>{
+  const date='2026-12-18', item={date,scope:'shared',amount:1200,category:'Кофе'}
+  const data={series:[item,{...item,paused:true}],growth:[{date,scope:'private',kind:'diary',title:'День'}]}
+  assert.deepEqual(cal.entries(data,[date],'shared').map(e=>e.type),['series'])
+  assert.deepEqual(cal.entries(data,[date],'private').map(e=>e.type),['diary'])
+})

@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=12","finance.js?v=14","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","home.js?v=15","menu.js?v=2","analytics.js?v=3"];
+  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=12","finance.js?v=15","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","home.js?v=15","menu.js?v=2","analytics.js?v=3"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -87,7 +87,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261217-6')throw Error('incomplete');
+      if(!ready.complete||ready.version!=='modo-shell-20261217-7')throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
@@ -194,7 +194,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     verified(session,user);
   }
   async function logout(){
-    if((window.ModoLibrary?.hasPending||window.ModoGrowth?.hasPending||window.ModoGarden?.hasPending||window.ModoPlanner?.hasPending||window.ModoHabits?.hasPending||window.ModoPlans?.hasPending||window.ModoCategories?.hasPending||window.ModoFinance?.hasPending) && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
+    if((window.ModoCalendar?.hasPending||window.ModoLibrary?.hasPending||window.ModoGrowth?.hasPending||window.ModoGarden?.hasPending||window.ModoPlanner?.hasPending||window.ModoHabits?.hasPending||window.ModoPlans?.hasPending||window.ModoCategories?.hasPending||window.ModoFinance?.hasPending) && !confirm('Есть неотправленные изменения. Они останутся на этом устройстве до повторного входа в тот же аккаунт. Выйти?'))return;
     stopped=true;
     clearTimeout(timer);
     const saved=read();
@@ -224,7 +224,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
     window.addEventListener('pageshow',e=>{if(e.persisted)closeApp()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
     window.addEventListener('offline',()=>{connection(true);check()});
-    window.addEventListener('online',()=>check().then(()=>{if(!stopped&&!reconnect){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.();window.ModoPlans?.sync?.();window.ModoCategories?.sync?.();window.ModoFinance?.sync?.();window.ModoGarden?.sync?.();window.ModoGrowth?.sync?.();window.ModoLibrary?.sync?.()}}));
+    window.addEventListener('online',()=>check().then(()=>{if(!stopped&&!reconnect){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.();window.ModoPlans?.sync?.();window.ModoCategories?.sync?.();window.ModoFinance?.sync?.();window.ModoGarden?.sync?.();window.ModoGrowth?.sync?.();window.ModoLibrary?.sync?.();window.ModoCalendar?.sync?.()}}));
     const plantMode=new URLSearchParams(location.search).get('plants');
     const plannerMode=new URLSearchParams(location.search).get('planner');
     const financeMode=new URLSearchParams(location.search).get('finance');
@@ -253,7 +253,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       if(src.startsWith('finance.js')&&financeMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           if(stopped)return;
           window.ModoCategories=await mount(user.id,(action,body)=>plannerRpc(action,body,'categories'),null,false,true);
           window.ModoPlans=await mount(user.id,(action,body)=>plannerRpc(action,body,'plans'),null,false,'plans');
@@ -268,7 +268,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('habits.js')&&habitMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           const model=await import('./habit-model.js?v=1');
           if(stopped)return;
           window.ModoHabits=await mount(user.id,(action,body)=>plannerRpc(action,body,'habits'),model);
@@ -282,7 +282,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const growth=await import('./growth.js?v=2');
           if(stopped)return;
@@ -296,7 +296,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const library=await import('./library.js?v=1');
           if(stopped)return;
@@ -308,6 +308,20 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           document.querySelector('#lib-add').disabled=true;
         }
       }
+      if(src.startsWith('analytics.js')){
+        try{
+          const {mount}=await import('./pilot/ui.js?v=13');
+          const {cachedRpc}=await import('./plant-model.js?v=1');
+          const calendar=await import('./calendar.js?v=1');
+          if(stopped)return;
+          const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'calendar'));
+          window.ModoCalendar=await mount(user.id,rpc,calendar);
+          await calendar.init(window.ModoCalendar);
+        }catch{
+          document.querySelector('#screen-calendar .subtitle').textContent='Раздел недоступен. Обновите страницу.';
+          document.querySelector('#cal-add').disabled=true;
+        }
+      }
       if(src.startsWith('plants.js')){
         const local=plantMode==='local';
         const link=document.querySelector('#plant-switch');
@@ -316,7 +330,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           document.querySelector('#screen-plants .subtitle').textContent='Только на этом устройстве';
         }
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           const model=await import('./plant-model.js?v=1');
           if(stopped)return;
           const rpc=model.cachedRpc((action,body)=>plannerRpc(action,body,'plants'));
@@ -333,7 +347,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=12');
+          const {mount}=await import('./pilot/ui.js?v=13');
           if(stopped)return;
           window.ModoPlanner=await mount(user.id,plannerRpc);
         }catch{
@@ -354,7 +368,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         return;
       }
     }
-    if(!stopped){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.();window.ModoPlans?.sync?.();window.ModoCategories?.sync?.();window.ModoFinance?.sync?.();window.ModoGarden?.sync?.();window.ModoGrowth?.sync?.();window.ModoLibrary?.sync?.()}
+    if(!stopped){window.ModoPlanner?.sync?.();window.ModoHabits?.sync?.();window.ModoPlans?.sync?.();window.ModoCategories?.sync?.();window.ModoFinance?.sync?.();window.ModoGarden?.sync?.();window.ModoGrowth?.sync?.();window.ModoLibrary?.sync?.();window.ModoCalendar?.sync?.()}
     if(['local','cloud'].includes(plantMode))document.querySelector('[data-tab="plants"]').click();
     if(financeMode==='local'){
       const link=document.querySelector('#finance-switch');

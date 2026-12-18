@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=8">
+  <link rel="stylesheet" href="ivory.css?v=9">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -211,6 +211,39 @@
         <dialog id="lib-dialog" aria-labelledby="lib-heading"></dialog>
       </section>
 
+      <section class="screen" id="screen-calendar" data-screen="calendar" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Календарь</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"><button type="button" class="chip" id="cal-settings">Настройки календаря</button><button type="button" class="chip" id="cal-exceptions">Изменённые повторы</button></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="cal-add" aria-label="Добавить событие" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="segment" id="cal-views" role="group" aria-label="Вид календаря">
+          <button type="button" class="segment-btn" value="day">День</button>
+          <button type="button" class="segment-btn" value="week">Неделя</button>
+          <button type="button" class="segment-btn is-active" value="month">Месяц</button>
+          <button type="button" class="segment-btn" value="list">Список</button>
+        </div>
+        <div class="cal-line">
+          <button type="button" class="cal-link" id="cal-today">Сегодня</button>
+          <button type="button" class="cal-link" id="cal-filter" aria-expanded="false" aria-controls="cal-filters">Фильтры</button>
+        </div>
+        <div id="cal-filters" hidden>
+          <select class="field field-select" id="cal-source" aria-label="Модуль"></select>
+          <select class="field field-select" id="cal-scope" aria-label="Доступ">
+            <option value="all">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option>
+          </select>
+          <select class="field field-select" id="cal-category" aria-label="Категория"></select>
+          <button class="cal-link" type="button" id="cal-reset">Сбросить</button>
+        </div>
+        <div id="cal-content"></div>
+        <dialog id="cal-dialog" aria-labelledby="cal-title"></dialog>
+      </section>
+
       <section class="screen" id="screen-analytics" data-screen="analytics" hidden>
         <header class="screen-header"><h1>Аналитика</h1><p class="subtitle" id="stats-period"></p></header>
         <div class="segment" id="stats-tabs" role="group" aria-label="Период">
@@ -274,6 +307,10 @@
       <p class="drawer-label">Модули</p>
       <!-- Чтобы добавить модуль: одна кнопка здесь (data-tab = имя экрана) и один раздел <section class="screen"> -->
       <nav class="drawer-list" aria-label="Модули приложения">
+        <button class="tab drawer-item" type="button" data-tab="calendar" aria-label="Календарь" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2m4 0h2"/></svg>
+          <span>Календарь</span>
+        </button>
         <button class="tab drawer-item" type="button" data-tab="planner" aria-label="Планер" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.2 1.2 2.1-2.4M3.8 11.9 5 13.1l2.1-2.4M3.8 17.4 5 18.6l2.1-2.4"/></svg>
           <span>Планер</span>
@@ -308,6 +345,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=18"></script>
+  <script src="auth.js?v=19"></script>
 </body>
 </html>

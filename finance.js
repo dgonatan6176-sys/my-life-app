@@ -935,6 +935,7 @@
     rows.forEach(r=>{
       var ready=r.date<=seriesDay&&!r.paused;
       var card=el('section','glass-card');
+      card.dataset && (card.dataset.schedule=r.id);
       card.style.cssText='display:grid;gap:9px;padding:16px;overflow-wrap:anywhere';
       var freq=periods.find(x=>x[0]===r.freq)[1];
       card.append(el('p','card-title',catName(r.category)+' · '+formatSigned(r.amount,r.type)),
@@ -960,6 +961,7 @@
     var stamp=JSON.stringify(data);
     if(seriesStamp===stamp)return;
     seriesStamp=stamp;seriesDay=data.today;seriesData=data.items;
+    window.dispatchEvent(new Event('modo-series-change'));
     if(seriesData.some(r=>!r.paused&&r.date<=seriesDay)&&!seriesTitle.textContent.includes('ожидают'))seriesSection.open=true;
     drawSeries();
   }
@@ -1346,6 +1348,13 @@
     await refreshPlans();
   }
   if(cloud&&seriesApi){
+    cloud.calendarSeries=()=>seriesData;
+    cloud.openSchedule=id=>{
+      scope='all';highlightScope();render();
+      seriesSection.open=true;
+      const item=Array.from(seriesList.children).find(n=>n.dataset?.schedule===id);
+      (item||seriesSection).scrollIntoView({block:'center'});
+    };
     seriesSection=el('details','glass-card');
     seriesSection.hidden=true;
     seriesSection.style.cssText='padding:16px;margin:14px 0';
