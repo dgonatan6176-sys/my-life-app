@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","app.js?v=3","habits.js?v=8","planner.js?v=13","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=22","menu.js?v=2","analytics.js?v=3","home.js?v=17"];
+  const modules=["dal.js?v=4","personal.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=13","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=17"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -213,6 +213,13 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
   async function openApp(user){
     Object.defineProperty(window,'ModoAccount',{value:user.id});
     document.querySelector('#login').remove();
+    try{
+      const choice=localStorage.getItem('modo.user.'+user.id+'.appearance.v1');
+      if(choice==='dark'||(choice==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)){
+        document.documentElement.dataset.theme='dark';
+        document.querySelector('meta[name="theme-color"]').content='#242220';
+      }
+    }catch{}
     document.body.append(document.querySelector('#private-app').content.cloneNode(true));
     document.getElementById('account-name').textContent=user.email;
     document.getElementById('sign-out').onclick=logout;

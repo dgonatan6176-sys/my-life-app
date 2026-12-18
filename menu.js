@@ -16,8 +16,8 @@
   var items = Array.prototype.slice.call(drawer.querySelectorAll('.drawer-item'));
 
   function setItemsFocusable(on) {
-    items.concat([closeBtn]).forEach(function (el) {
-      el.tabIndex = on ? 0 : -1;
+    items.concat([closeBtn,document.getElementById('drawer-profile')]).forEach(function (el) {
+      el.tabIndex = on && !el.hidden ? 0 : -1;
     });
   }
 

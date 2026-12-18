@@ -181,3 +181,47 @@ test('Realtime isolates signals, batches duplicate changes and resumes after off
   assert.ok([...jobs.values()].some(x=>x.ms>=1200&&x.ms<1700))
   live.stop();assert.equal(jobs.size,0);assert.equal(Object.keys(events).length,0)
 })
+
+test('Personalization follows system appearance, preserves menu links and handles storage errors',()=>{
+  const cache=new Map(), ids={}, events={}
+  class Element {
+    constructor(){this.children=[];this.dataset={};this.value=''}
+    append(...xs){this.children.push(...xs)}
+    replaceChildren(...xs){this.children=xs}
+    setAttribute(k,v){this[k]=v}
+    getAttribute(k){return this[k]}
+    querySelectorAll(){return this.children}
+  }
+  const get=id=>ids[id]??=new Element()
+  const media={matches:true,addEventListener(k,fn){events.media=fn}}
+  const root=new Element()
+  const modules=['calendar','growth'].map(k=>{const n=new Element();n.dataset.tab=k;return n})
+  const document={getElementById:get,createElement:()=>new Element(),documentElement:root,
+    querySelectorAll:()=>modules,querySelector:get}
+  const themes=['light','dark','system'].map(v=>{const el=new Element();el.value=v;return el})
+  get('appearance').append(...themes)
+  const storage={get:k=>cache.get(k)??null,set:(k,v)=>cache.set(k,v),remove:k=>cache.delete(k)}
+  const window={matchMedia:()=>media,ModoData:{adapters:{localStorage:()=>storage}},addEventListener(k,fn){events[k]=fn}}
+  vm.runInNewContext(source('personal.js'),{window,document})
+  assert.equal(root.dataset.theme,'light')
+  themes[2].onclick();assert.equal(root.dataset.theme,'dark')
+  media.matches=false;events.media();assert.equal(root.dataset.theme,'light')
+  themes[1].onclick();events.media();assert.equal(root.dataset.theme,'dark')
+  const checks=get('visible-list').children.map(n=>n.children[0])
+  for(const c of checks){c.checked=false;c.onchange()}
+  assert.ok(modules.every(n=>n.hidden))
+  assert.equal(get('drawer-empty').hidden,false)
+  assert.equal(get('visible-total').textContent,'0 из 2')
+  get('show-modules').onclick()
+  assert.ok(modules.every(n=>!n.hidden))
+  const update=window.ModoPersonal.profile(new Element(),new Element(),'Имя',()=>{})
+  update('Нина');assert.equal(get('drawer-avatar').textContent,'Н')
+  storage.set=()=>{throw Error('quota')}
+  themes[0].onclick()
+  assert.equal(root.dataset.theme,'dark')
+  assert.match(get('personal-status').textContent,/Не удалось/)
+  cache.set('appearance.v1','broken');cache.set('drawer.hidden.v1','bad JSON')
+  events.storage()
+  assert.equal(root.dataset.theme,'light')
+  assert.ok(modules.every(n=>!n.hidden))
+})

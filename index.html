@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-  <link rel="stylesheet" href="ivory.css?v=12">
+  <link rel="stylesheet" href="ivory.css?v=13">
   <style>
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
@@ -267,6 +267,21 @@
           <p class="subtitle">Профиль и данные</p>
         </header>
         <div class="glass-card set-card" id="set-profile"></div>
+        <section class="glass-card set-card" id="set-personal">
+          <h2 class="card-title">Оформление</h2>
+          <div id="appearance" role="group" aria-label="Тема приложения">
+            <button type="button" value="light" aria-pressed="true">Светлая</button>
+            <button type="button" value="dark" aria-pressed="false">Тёмная</button>
+            <button type="button" value="system" aria-pressed="false">Как в системе</button>
+          </div>
+          <details id="visibility-editor">
+            <summary>Разделы меню <span id="visible-total"></span></summary>
+            <p class="card-text">Здесь можно скрыть пункты бокового меню. Карточки главной настраиваются отдельно.</p>
+            <div id="visible-list"></div>
+            <button type="button" class="chip" id="show-modules">Показать все</button>
+          </details>
+          <p id="personal-status" role="status" class="card-text"></p>
+        </section>
         <details class="glass-card set-card" id="modo-trash">
           <summary class="card-title">Корзина</summary>
           <p class="card-text">Вернуть запись можно в течение 7 суток после подтверждения удаления сервером. Затем запись, история и вложения удаляются безвозвратно.</p>
@@ -314,7 +329,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
         </button>
       </div>
+      <button id="drawer-profile" type="button" tabindex="-1">
+        <span class="avatar" id="drawer-avatar" aria-hidden="true">М</span>
+        <span id="drawer-name">Мой профиль</span><span aria-hidden="true">›</span>
+      </button>
       <p class="drawer-label">Модули</p>
+      <p class="card-text" id="drawer-empty" hidden>Все разделы скрыты. Вернуть их можно в настройках оформления.</p>
       <!-- Чтобы добавить модуль: одна кнопка здесь (data-tab = имя экрана) и один раздел <section class="screen"> -->
       <nav class="drawer-list" aria-label="Модули приложения">
         <button class="tab drawer-item" type="button" data-tab="calendar" aria-label="Календарь" tabindex="-1">
@@ -355,6 +375,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=23"></script>
+  <script src="auth.js?v=24"></script>
 </body>
 </html>

@@ -686,7 +686,7 @@
     var texts = el('div', 'profile-texts');
     var nameEl = el('p', 'profile-name');
     texts.appendChild(nameEl);
-    texts.appendChild(el('p', 'profile-sub', 'Хранится только на этом iPhone'));
+    texts.appendChild(el('p', 'profile-sub', 'Имя и фото на этом устройстве'));
     head.appendChild(avatar);
     head.appendChild(texts);
     profileEl.appendChild(head);
@@ -722,7 +722,8 @@
 
     var current = (await profileRepo.read()).value.name;
     input.value = current;
-    showName(current);
+    var updateName=window.ModoPersonal?.profile(avatar,profileEl,current,showName)||showName;
+    updateName(current);
 
     input.addEventListener('input', function () {
       status.textContent = '';
@@ -735,7 +736,7 @@
       var result = await profileRepo.save({ name: value });
       if (result.ok) {
         input.value = value;
-        showName(value);
+        updateName(value);
         status.textContent = value ? 'Имя сохранено' : 'Имя удалено';
         status.className = 'set-status is-ok';
       } else {
@@ -1941,8 +1942,7 @@
     rows.appendChild(infoRow('Версия', APP_VERSION));
     aboutEl.appendChild(rows);
     aboutEl.appendChild(el('p', 'card-text',
-      'Все данные хранятся только на этом iPhone, в памяти браузера. Приложение ничего не отправляет в интернет и не требует регистрации. ' +
-      'Данные пропадут, если очистить данные сайтов Safari или удалить иконку приложения с экрана «Домой», поэтому периодически делайте резервную копию.'));
+      'Облачные записи синхронизируются после входа. Изменения без сети ждут отправки на этом устройстве. Имя, фото профиля и оформление хранятся локально. Ручная копия не включает фото профиля и настройки оформления.'));
   }
 
   /* ---------- Запуск ---------- */
