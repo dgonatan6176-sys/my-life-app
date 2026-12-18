@@ -495,7 +495,7 @@
 
   /* ---------- Добавление и редактирование ---------- */
 
-  function openEditor(id) {
+  function openEditor(id,seed) {
     var task = id ? getTask(id) : null;
     if (id && !task) {
       return;
@@ -633,7 +633,7 @@
     form.appendChild(catLabel);
     form.appendChild(cat);
     if(cloud && !task)form.append(el('label','field-label','Доступ'),scope);
-    var extras=tools?.editor(form,task,scope,due,cloud.seat);
+    var extras=tools?.editor(form,task,scope,due,cloud.seat,seed);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -688,6 +688,7 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.createLinked=async seed=>{await refreshCloud();openEditor(seed.editId||null,seed)}
   if(cloud)cloud.openLinked=async id=>{await refreshCloud();openDetails(id)};
   function openDetails(id) {
     var task = getTask(id);

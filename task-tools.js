@@ -66,7 +66,7 @@ export function label(t,seat){
  const items=[...lines(t.subtasks),...lines(t.checks)]
  return [who,t.priority&&t.priority!=='normal'?priorityNames[t.priority]:'',t.repeat?'↻ '+rules[JSON.parse(t.repeat).rule]:'',items.length?items.filter(s=>s.startsWith('+')).length+'/'+items.length:''].filter(Boolean).join(' · ')
 }
-export function editor(form,old,scope,due,seat){
+export function editor(form,old,scope,due,seat,seed){
  const task=old||{}
  const access=()=>old?old.scope:scope.value
  const box=el('div','pt-options');form.append(box)
@@ -102,6 +102,7 @@ export function editor(form,old,scope,due,seat){
  }
  const refs=fold(box,'Связанные записи')
  const chosen=new Set(task.links?task.links.split(','):[])
+ if(seed){chosen.add(seed.ref);refs.open=true}
  const tags=el('div','pt-links')
  const pick=field(refs,'Добавить связь',{'':'Выберите запись'})
  refs.append(tags)
@@ -122,7 +123,11 @@ export function editor(form,old,scope,due,seat){
    for(const [k,v] of values)pick.add(new Option(v,k))
    pick.disabled=false;draw()
  }
- scope.onchange=()=>{chosen.clear();tags.replaceChildren();update()}
+ scope.onchange=()=>{
+   chosen.clear();tags.replaceChildren()
+   if(seed&&(access()==='private'||seed.scope==='shared'))chosen.add(seed.ref)
+   draw();update()
+ }
  pick.onchange=()=>{if(pick.value)chosen.add(pick.value);pick.value='';draw()}
  draw();update()
  return ()=>{
@@ -175,7 +180,7 @@ export function detail(panel,task,seat,change,close){
    })
    box.append(group)
  }
- if(task.links){
+ if(task.links&&!window.ModoLinks){
    const refs=el('div','pt-links');box.append(refs)
    targets(task.scope).then(values=>{
      for(const ref of task.links.split(',')){

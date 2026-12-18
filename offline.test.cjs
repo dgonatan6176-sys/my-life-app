@@ -34,10 +34,10 @@ test('shell includes every declared static dependency',async()=>{
   for(const name of deps)assert(w.memory.has(origin+name),name)
   assert(w.memory.has(origin+'habit-model.js?v=1'))
   assert(w.memory.has(origin+'plant-model.js?v=1'))
-  assert(w.memory.has(origin+'task-tools.js?v=2'))
+  assert(w.memory.has(origin+'task-tools.js?v=3'))
   assert(w.memory.has(origin+'live.js?v=1'))
   assert(w.memory.has(origin+'calendar.js?v=3'))
-  assert(w.memory.has(origin+'library.js?v=2'))
+  assert(w.memory.has(origin+'library.js?v=3'))
   assert(w.memory.has(origin+'growth.js?v=2'))
   assert(w.memory.has(origin+'pilot/sync.js?v=10')&&w.memory.has(origin+'pilot/planner.mjs'))
   assert(![...w.memory.keys()].some(x=>!x.startsWith(origin)||x.includes('test.')))
@@ -46,7 +46,7 @@ test('cached navigation, scripts and font survive network failure',async()=>{
   const w=worker()
   await w.install()
   w.ctx.fetch=async()=>{throw new TypeError('offline')}
-  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=15']){
+  for(const name of ['','?plants=local','?plants=cloud','?planner=cloud','?planner=local','?habits=local','?finance=local','?finance=cloud','index.html','manrope.ttf','pilot/ui.js?v=16']){
     assert.equal((await w.request(origin+name)).status,200)
   }
 })
@@ -224,4 +224,55 @@ test('Personalization follows system appearance, preserves menu links and handle
   events.storage()
   assert.equal(root.dataset.theme,'light')
   assert.ok(modules.every(n=>!n.hidden))
+})
+
+test('Connections handle reverse, duplicate, missing, private and restored references',()=>{
+  const window={}
+  vm.runInNewContext(source('connections.js'),{window})
+  const {resolve}=window.ModoLinks
+  const plant={id:'p',scope:'shared'}
+  const task={id:'a',title:'Care',links:'plants:p,plants:p',scope:'shared'}
+  const note={id:'b',title:'How to',links:['plants:p','planner:a'],scope:'private'}
+  assert.equal(resolve('plants',plant,{planner:[task],library:[note]}).results.length,2)
+  assert.equal(resolve('plants',plant,{planner:[task],library:[]}).results.length,1)
+  assert.equal(resolve('plants',{...plant,scope:'private'},{planner:[task]}).results.length,0)
+  const test=resolve('planner',{...task,links:'library:b'},{library:[{...note,scope:'shared'}]})
+  assert.equal(test.results.length,1)
+  assert.ok(test.results[0].back&&test.results[0].direct)
+  assert.equal(resolve('library',note,{plants:[{...plant,deleted:true}]}).missing,2)
+  assert.equal(resolve('library',note,{plants:[plant]}).missing,1)
+  const hidden=resolve('planner',{...task,links:'library:b'},{library:[{...note,links:[]}]})
+  assert.equal(hidden.results.length,0)
+  assert.equal(hidden.missing,1)
+})
+test('Linked record panel checks availability again and opens existing draft with source id',async()=>{
+  class N{
+    constructor(){this.children=[];this.isConnected=true}
+    add(x){this.append(x)}
+    append(...xs){this.children.push(...xs)}
+    replaceChildren(...xs){this.children=xs}
+    setAttribute(){}
+  }
+  const window={},document={createElement:()=>new N(),querySelector:()=>({click(){}})}
+  const tasks=[{id:'a',title:'Visit',scope:'shared',links:'calendar:c'},{id:'b',scope:'shared',title:'Next'}]
+  let opened,closed=0
+  const repo=items=>({view:async()=>({status:'ok',items})})
+  const record={id:'c',scope:'shared'}
+  window.ModoCalendar=repo([record]);window.ModoLibrary=repo([])
+  window.ModoPlanner={...repo(tasks),openLinked:id=>{opened=id},createLinked:seed=>{opened=seed}}
+  vm.runInNewContext(source('connections.js'),{window,document,Option:class{},queueMicrotask(){}})
+  const wrap=window.ModoLinks.panel('calendar',record,()=>closed++,new N())
+  const area=wrap.children[0];area.open=true
+  await area.ontoggle()
+  const [,list,,pick]=area.children
+  assert.equal(list.children.length,1)
+  tasks.shift()
+  await list.children[0].onclick()
+  assert.equal(closed,0)
+  assert.equal(list.children.length,0)
+  pick.value='0'
+  await pick.onchange()
+  assert.equal(closed,1)
+  assert.equal(opened.ref,'calendar:c')
+  assert.equal(opened.editId,'b')
 })

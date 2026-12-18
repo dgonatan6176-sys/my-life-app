@@ -1,6 +1,6 @@
 (async function () {
   'use strict';
-  const modules=["dal.js?v=4","personal.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=13","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=17"];
+  const modules=["dal.js?v=4","personal.js?v=1","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=17"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -263,7 +263,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       if(stopped)return;
       if(src.startsWith('finance.js')&&financeMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           if(stopped)return;
           window.ModoCategories=await mount(user.id,(action,body)=>plannerRpc(action,body,'categories'),null,false,true);
           window.ModoPlans=await mount(user.id,(action,body)=>plannerRpc(action,body,'plans'),null,false,'plans');
@@ -278,7 +278,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('habits.js')&&habitMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           const model=await import('./habit-model.js?v=1');
           if(stopped)return;
           window.ModoHabits=await mount(user.id,(action,body)=>plannerRpc(action,body,'habits'),model);
@@ -292,7 +292,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const growth=await import('./growth.js?v=2');
           if(stopped)return;
@@ -306,9 +306,9 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           const {cachedRpc}=await import('./plant-model.js?v=1');
-          const library=await import('./library.js?v=2');
+          const library=await import('./library.js?v=3');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'library'));
           window.ModoLibrary=await mount(user.id,rpc,library);
@@ -320,7 +320,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const calendar=await import('./calendar.js?v=3');
           if(stopped)return;
@@ -340,7 +340,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
           document.querySelector('#screen-plants .subtitle').textContent='Только на этом устройстве';
         }
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           const model=await import('./plant-model.js?v=1');
           if(stopped)return;
           const rpc=model.cachedRpc((action,body)=>plannerRpc(action,body,'plants'));
@@ -357,9 +357,9 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
       }
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=15');
+          const {mount}=await import('./pilot/ui.js?v=16');
           if(stopped)return;
-          const tools=await import('./task-tools.js?v=2');
+          const tools=await import('./task-tools.js?v=3');
           window.ModoPlanner=await mount(user.id,plannerRpc);
           const planner=window.ModoPlanner;
           planner.tools=tools;

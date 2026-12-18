@@ -1,7 +1,7 @@
 export const library=true
 export const kinds={note:'Заметка',idea:'Идея',list:'Список',volume:'Книга',link:'Ссылка',file:'Файл',material:'Материал',guide:'Инструкция'}
 const sources={
-  planner:['Планер','ModoPlanner'],habits:['Привычки','ModoHabits'],finance:['Финансы','ModoFinance'],
+  calendar:['Календарь','ModoCalendar'],planner:['Планер','ModoPlanner'],habits:['Привычки','ModoHabits'],finance:['Финансы','ModoFinance'],
   plants:['Растения','ModoGarden'],growth:['Саморазвитие','ModoGrowth']
 }
 const by=id=>document.getElementById('lib-'+id)
@@ -189,7 +189,7 @@ export async function init(repo){
       try{await save(r,true);dialog.close()}catch{error.textContent='Не удалось удалить. Открой запись заново.'}
     },'btn btn-secondary'),button('Изменить',()=>editor(r),'btn btn-primary'))
     dialog.append(actions,repo.history(r,()=>dialog.close()))
-    if(!r.links.length)return
+    if(window.ModoLinks||!r.links.length)return
     const visible=await targets(r.scope)
     if(ticket!==serial)return
     for(const ref of r.links){
@@ -205,7 +205,7 @@ export async function init(repo){
       },'lib-jump'))
     }
   }
-  function editor(old){
+  function editor(old,seed){
     const ticket=head(old?'Изменить материал':'Новый материал')
     const form=el('form','lib-form'),message=el('p','field-error')
     message.role='alert'
@@ -219,7 +219,7 @@ export async function init(repo){
       return n
     }
     const kind=field('kind','Тип','select')
-    options(kind,Object.entries(kinds));kind.value=old?.kind||by('kind').value||'note'
+    options(kind,Object.entries(kinds));kind.value=old?.kind||(seed?'note':by('kind').value)||'note'
     kind.disabled=!!old
     const access=field('scope','Доступ','select')
     options(access,[['private','Личное · только я'],['shared','Общее · для семьи']])
@@ -291,6 +291,7 @@ export async function init(repo){
     }
     const links=new Set(old?.links||[])
     const linkBox=el('details','quiet-fold'),choices=el('select','field field-select'),linked=el('div')
+    if(seed){links.add(seed.ref);linkBox.open=true}
     choices.setAttribute('aria-label','Связать с записью')
     linkBox.append(el('summary','','Связи с модулями'),linked,choices)
     let available=new Map(),seq=0
@@ -316,7 +317,11 @@ export async function init(repo){
       if(n!==seq||serial!==ticket)return
       available=result;choices.disabled=false;renderLinks()
     }
-    access.onchange=()=>{links.clear();linked.replaceChildren();refreshAccess()}
+    access.onchange=()=>{
+      links.clear();linked.replaceChildren()
+      if(seed&&(access.value==='private'||seed.scope==='shared'))links.add(seed.ref)
+      refreshAccess()
+    }
     linkBox.ontoggle=()=>{if(linkBox.open)refreshAccess()}
     refreshAccess()
     form.append(linkBox,message,submit)
@@ -411,6 +416,11 @@ export async function init(repo){
   by('query').oninput=()=>{limit=20;render()}
   for(const k of ['kind','tag','category','sort'])by(k).onchange=()=>{limit=20;render()}
   by('reset').onclick=reset
+  repo.createLinked=async seed=>{
+    await load()
+    const item=seed.editId&&rows.find(r=>r.id===seed.editId)
+    if(!seed.editId||item)editor(item||null,seed)
+  }
   repo.openLinked=async id=>{await load();const item=rows.find(r=>r.id===id);if(item)await show(item)}
   by('add').onclick=()=>editor()
   await load()

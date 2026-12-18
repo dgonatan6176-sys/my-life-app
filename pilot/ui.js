@@ -266,6 +266,10 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         })
       }catch{note.textContent='Не удалось загрузить историю. Закройте и снова откройте список версий.'}
     }
+    if(!catalog&&window.ModoLinks){
+      const type=calendar?'calendar':library?'library':growth?'growth':garden?'plants':finance?'finance':model?'habits':'planner'
+      return window.ModoLinks.panel(type,task,close,section)
+    }
     return section
   }
   if(finance)window.addEventListener('modo-category-labels',async()=>{last='';notify(await db.list())})

@@ -568,3 +568,18 @@ button,input,select,textarea {font-family:inherit}
 [data-theme=dark] #grow-content progress,[data-theme=dark] #grow-content progress::-webkit-progress-bar{background:#49443f}
 [data-theme=dark] .field option{color:var(--text);background:var(--bg)}
 [data-theme=dark] :focus-visible{outline-color:#dfcebc}
+
+/* Related records */
+.record-footer{display:grid;grid-template-columns:minmax(0,1fr);margin-top:12px;overflow-wrap:anywhere}
+.record-links{border-block:1px solid #8c786536}
+.record-links summary{padding:14px 0;cursor:pointer}
+.related-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.related-open{position:relative;display:grid;gap:4px;text-align:left;background:var(--grad-up);border:var(--edge);box-shadow:var(--sh-up-s);color:var(--text);font:inherit;padding:12px 32px 12px 14px;min-height:48px;border-radius:16px;cursor:pointer;overflow-wrap:anywhere}
+.related-open:active{background:var(--grad-in);box-shadow:var(--sh-in-s)}
+.related-open:after{content:'›';position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--text-secondary);font-size:22px}
+.related-open small{color:var(--text-secondary);font-size:12px}
+.related-open span{font-size:15px}
+.record-links .card-text:empty{display:none}
+.record-links select{width:100%;min-width:0;margin-top:12px;font-size:16px}
+.related-actions{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}
+.related-actions .chip{min-height:44px;flex:1 1 auto}
