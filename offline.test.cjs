@@ -276,3 +276,23 @@ test('Linked record panel checks availability again and opens existing draft wit
   assert.equal(opened.ref,'calendar:c')
   assert.equal(opened.editId,'b')
 })
+
+test('activation only removes outdated caches for this scope',async()=>{
+  const main='https://modo.invalid/my-life-app/'
+  const scope=main+'staging/'
+  const prefix=root=>'modo:public:'+encodeURIComponent(root)+':'
+  const old=prefix(scope)+'old'
+  const removed=[]
+  let activate,active,claimed=false
+  const ctx=vm.createContext({URL,
+    self:{registration:{scope},clients:{claim(){claimed=true}},
+      addEventListener(name,fn){if(name==='activate')activate=fn}},
+    caches:{keys:async()=>[old,active,prefix(main)+'old','modo-shell-20261218-6','foreign'],
+      delete:async name=>removed.push(name)}})
+  vm.runInContext(source('sw.js'),ctx)
+  active=vm.runInContext('VERSION',ctx)
+  assert.ok(active.startsWith(prefix(scope)))
+  await new Promise(resolve=>activate({waitUntil:resolve}))
+  assert.deepEqual(removed,[old])
+  assert.ok(claimed)
+})

@@ -1,5 +1,6 @@
 (async function () {
   'use strict';
+  const authURL=document.currentScript?.src;
   const modules=["dal.js?v=4","personal.js?v=1","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=17"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -87,7 +88,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         channel.port1.onmessage=e=>{clearTimeout(end);ok(e.data);channel.port1.close()};
         worker.postMessage('modo-ready',[channel.port2]);
       });
-      if(!ready.complete||ready.version!=='modo-shell-20261218-1')throw Error('incomplete');
+      if(!ready.complete||!authURL||ready.authURL!==authURL)throw Error('incomplete');
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
