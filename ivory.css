@@ -611,3 +611,5 @@ button,input,select,textarea {font-family:inherit}
 .overview-add .home-actions{margin-top:16px}
 @media(min-width:800px){#home-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}#home-cards .overview-tile{padding:21px}}
 @media(max-width:365px){#home-cards .overview-tile{padding:12px}.tabbar-inner .dock-link{font-size:10px}}
+
+.overview-tile small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}

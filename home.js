@@ -545,7 +545,7 @@
     return ordered.concat([...remaining.values()]);
   }
   const dock=document.querySelector('.tabbar-inner')
-  if(dock){
+  if(dock?.parentElement){
     const add=el('dialog','overview-add')
     add.setAttribute('aria-label','Быстрое добавление')
     const close=el('button','chip','Закрыть')
@@ -641,7 +641,8 @@
       case 'planner': {
         const active=items.filter(x=>!x.done)
         value=active.filter(x=>x.due===today).length
-        note='На сегодня · всего '+active.length
+        const next=active.filter(x=>x.due).sort(byDueThenCreated)[0]||active[0]
+        note='На сегодня · всего '+active.length+(next?' · '+next.title:'')
         break
       }
       case 'habits': {
@@ -710,7 +711,7 @@
     }
     const summary=document.getElementById('home-progress')
     if(summary)summary.hidden=true
-    if(summary&&!sections.some(s=>s.mode==='overview')&&window.ModoCalendar?.home){
+    if(summary&&!sections.some(s=>s.name==='planner'&&s.mode==='overview')&&window.ModoCalendar?.home){
       Promise.all([read('planner'),read('habits')]).then(([planner,habits])=>{
         if(id!==renderId)return
         const ok=[planner,habits].every(x=>['ok','absent'].includes(x.status))
