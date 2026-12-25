@@ -66,8 +66,9 @@
  function panel(name,record,close,history){
    const wrap=node('div','record-footer')
    const area=node('details','record-links')
-   const heading=node('summary','card-title','Связи')
-   const caption=heading.firstChild
+   const heading=node('summary','card-title')
+   const caption=node('span','','Связи')
+   heading.append(caption)
    const list=node('div','related-list'),buttons=node('div','related-actions')
    const pick=node('select','field field-select')
    pick.setAttribute('aria-label','Связать с существующей записью')
