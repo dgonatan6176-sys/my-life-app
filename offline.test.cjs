@@ -296,3 +296,11 @@ test('activation only removes outdated caches for this scope',async()=>{
   assert.deepEqual(removed,[old])
   assert.ok(claimed)
 })
+
+test('Solo accepts usernames and rejects mail and blank names',()=>{
+ const match=auth.match(/function validLogin[^\n]+/)[0]
+ const valid=vm.runInNewContext(match+';validLogin')
+ for(const login of ['morning_7','Утро-42','мойЛогин'])assert.equal(valid(login),true)
+ for(const login of ['','aa','name@example.com','name with spaces','x'.repeat(33)])assert.equal(valid(login),false)
+ assert.doesNotMatch(auth,/type="email"|\/recover['"]/)
+})

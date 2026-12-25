@@ -293,7 +293,7 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         versions.forEach((v,i)=>{
           const card=make('div','','glass-card')
           card.style.cssText='display:grid;gap:8px;margin:12px 0;overflow-wrap:anywhere'
-          card.append(make('p','№ '+v.version+(i===0?' · Текущая':''),'card-title'),
+          card.append(make('p','№ '+v.version+(i===0?' · Текущая':'')+(window.ModoSolo?'':' · '+(v.changed_by===uid?'Вы':'Второй участник')),'card-title'),
             make('p',stampText(v.changed_at)+' · '+(model?.versionLabel||versionLabel)(v,versions[i+1]),'card-text'),
             make('p',describe(v.body,v.deleted_at),'task-notes'))
           const different=journal?false:finance?['type','amount','category','date','notes'].some(k=>v.body[k]!==head.body[k]):model?v.body.title!==head.body.title||model.plan(v.body)!==model.plan(head.body):['title','notes','category','due','done','time','priority','assignee','repeat','checks','subtasks','links'].some(k=>v.body[k]!==head.body[k])

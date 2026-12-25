@@ -396,6 +396,7 @@
     panelEl.appendChild(buildSheetHeader('Мои категории'));
     var box=el('div','sheet-form fin-form');
     box.append(pick('Вид операции',[['expense','Расходы'],['income','Доходы']],kind,v=>manage(v,area,archived)));
+    if(!window.ModoSolo)box.append(pick('Доступ категории',[['private','Личное'],['shared','Общее']],area,v=>manage(kind,v,archived)));
     
     var msg=el('p','field-error','');msg.setAttribute('role','alert');
     var busy=false;
