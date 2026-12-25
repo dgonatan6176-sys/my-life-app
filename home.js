@@ -516,7 +516,7 @@
       if(window.ModoGrowth)list.splice(4,0,{name:'training',title:'Тренировки',note:m=>noteCard('growth','Тренировки',m),build:(r,t)=>workoutCard(r.items,t)})
     }
     // Inline creation is a fallback for layouts without the bottom bar.
-    return dock?.parentElement ? list.filter(x=>x.name!=='quick') : list;
+    return document.querySelector('.tabbar-inner')?.parentElement ? list.filter(x=>x.name!=='quick') : list;
   }
 
   // Only presentation preferences use this account-scoped key.
