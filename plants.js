@@ -532,6 +532,104 @@
   /* ---------- История ---------- */
 
   // Строка истории; удаление записи в два нажатия, чтобы не стереть случайно
+  function removeCareButton(plant,kind,rec,onChanged){
+    const list=kind==='water'?plant.waterings:plant.feedings;
+      var del = el('button', 'icon-btn pc-hist-del');
+      del.type = 'button';
+      del.innerHTML = ICON_CLOSE;
+      del.setAttribute('aria-label', 'Удалить: ' + (kind==='water'?'полив':'подкормка') + ' за ' + longDate(rec.date));
+      var armed = false;
+      var timer = null;
+      del.addEventListener('click', async function () {
+        if(saving)return;
+        if (!armed) {
+          armed = true;
+          del.classList.add('is-armed');
+          del.textContent = 'Удалить?';
+          timer = setTimeout(function () {
+            armed = false;
+            del.classList.remove('is-armed');
+            del.innerHTML = ICON_CLOSE;
+          }, 3500);
+          return;
+        }
+        clearTimeout(timer);
+        del.disabled=true;
+        var index = list.indexOf(rec);
+        if (index !== -1) {
+          list.splice(index, 1);
+        }
+        if (!(await persist(plant))) {
+          if (index !== -1) {
+            list.splice(index, 0, rec); // запись возвращается на то же место того же списка
+          }
+          del.disabled=false;armed=false;del.classList.remove('is-armed');del.innerHTML=ICON_CLOSE;
+          toast(failText());
+          return;
+        }
+        render();
+        toast('Запись удалена');
+        onChanged();
+      });
+
+    return del;
+  }
+
+  function careGlyph(key){
+    const paths={
+      water:'M12 3C10 7 5 11 5 15a7 7 0 0 0 14 0c0-4-5-8-7-12ZM8.5 15q0 2 2 3',
+      feed:'M5 17C2 7 12 6 20 4c1 12-4 18-13 15M3 22l12-11',
+      manage:'M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z',
+      links:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+      history:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2'
+    };
+    const node=el('span','bot-symbol '+key);
+    node.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[key]+'"/></svg>';
+    return node;
+  }
+
+  function careJournal(plant,state,refresh){
+    const root=el('section','bot-log');
+    const header=el('div','bot-title');
+    const entries=[...plant.waterings.map(rec=>({kind:'water',rec})),...plant.feedings.map(rec=>({kind:'feed',rec}))];
+    entries.sort((a,b)=>b.rec.date.localeCompare(a.rec.date)||b.rec.createdAt-a.rec.createdAt);
+    header.append(el('h3','','Журнал ухода'),el('span','',String(entries.length)));
+    const filters=el('div','bot-filters'),body=el('div','bot-days');
+    function draw(){
+      for(const button of filters.children)button.setAttribute('aria-pressed',String(button.dataset.kind===state.filter));
+      const days=new Map();
+      for(const {kind,rec} of entries){
+        if(state.filter!=='all'&&state.filter!==kind)continue;
+        if(!days.has(rec.date))days.set(rec.date,[]);
+        days.get(rec.date).push({kind,rec});
+      }
+      body.replaceChildren();
+      if(!days.size)body.append(el('p','bot-empty',state.filter==='all'?'Здесь появятся записи о поливе и подкормке.':state.filter==='water'?'Поливов пока нет':'Подкормок пока нет'));
+      for(const [date,items] of [...days].slice(0,state.limit)){
+        const block=el('div','bot-date');
+        const label=el('time','',date===todayKey()?'Сегодня':longDate(date));
+        label.dateTime=date;block.append(label);
+        for(const {kind,rec} of items){
+          const row=el('div','bot-event'),info=el('div','bot-info');
+          info.append(el('span','',kind==='water'?'Полив':'Подкормка'));
+          if(kind==='feed'&&rec.fertilizer)info.append(el('small','',rec.fertilizer));
+          if(rec.note)info.append(el('small','',rec.note));
+          row.append(careGlyph(kind),info,removeCareButton(plant,kind,rec,refresh));
+          block.append(row);
+        }
+        body.append(block);
+      }
+      if(days.size>state.limit)body.append(makeButton('Показать ещё','bot-more',()=>{state.limit+=7;draw()}));
+    }
+    for(const [kind,name] of [['all','Все'],['water','Поливы'],['feed','Подкормки']]){
+      const b=makeButton(name,'',()=>{state.filter=kind;state.limit=3;draw()});
+      b.dataset.kind=kind;filters.append(b);
+    }
+    root.append(header);
+    if(entries.length)root.append(filters);
+    root.append(body);draw();return root;
+  }
+
   function buildHistory(plant, kind, onChanged, limited) {
     var box = el('div', 'pc-hist');
     var list = kind === 'water' ? plant.waterings : plant.feedings;
@@ -555,40 +653,7 @@
       }
       row.appendChild(info);
 
-      var del = el('button', 'icon-btn pc-hist-del');
-      del.type = 'button';
-      del.innerHTML = ICON_CLOSE;
-      del.setAttribute('aria-label', 'Удалить запись от ' + longDate(rec.date));
-      var armed = false;
-      var timer = null;
-      del.addEventListener('click', async function () {
-        if (!armed) {
-          armed = true;
-          del.classList.add('is-armed');
-          del.textContent = 'Удалить?';
-          timer = setTimeout(function () {
-            armed = false;
-            del.classList.remove('is-armed');
-            del.innerHTML = ICON_CLOSE;
-          }, 3500);
-          return;
-        }
-        clearTimeout(timer);
-        var index = list.indexOf(rec);
-        if (index !== -1) {
-          list.splice(index, 1);
-        }
-        if (!(await persist(plant))) {
-          if (index !== -1) {
-            list.splice(index, 0, rec); // запись возвращается на то же место того же списка
-          }
-          toast(failText());
-          return;
-        }
-        render();
-        toast('Запись удалена');
-        onChanged();
-      });
+      var del = removeCareButton(plant,kind,rec,onChanged);
       row.appendChild(del);
       box.appendChild(row);
     });
@@ -708,7 +773,7 @@
 
   /* ---------- Карточка растения ---------- */
 
-  function openDetail(plantId) {
+  function openDetail(plantId,state={filter:'all',limit:3}) {
     var plant = getPlant(plantId);
     if (!plant) {
       closeSheet();
@@ -717,11 +782,21 @@
     var today = todayKey();
 
     panelEl.textContent = '';
-    panelEl.appendChild(buildHeader(plant.name, statusText(plant, today)));
+    const detail=el('div','bot-detail');
+    panelEl.append(detail);
+    const heading=buildHeader(plant.name,'');
+    detail.append(heading);
 
     var hero = el('div', 'plant-hero');
     renderImage(hero, plant);
-    panelEl.appendChild(hero);
+    heading.prepend(hero);
+    const stats=el('div','bot-stats');
+    for(const [kind,label,records] of [['water','Полив',plant.waterings],['feed','Подкормка',plant.feedings]]){
+      const cell=el('div','bot-stat'),texts=el('div',''),last=lastDate(records);
+      texts.append(el('small','',label),el('span','',last===today?'Сегодня':last?shortDate(last):'Нет записей'));
+      cell.append(careGlyph(kind),texts);stats.append(cell);
+    }
+    detail.append(stats);
     if(cloud&&plant.reminder){
       var reminderBox=el('div','plant-reminder');
       reminderBox.append(el('p','',longDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
@@ -730,15 +805,15 @@
         if(await persist(updated)){render();openDetail(plant.id);}
         else toast(failText());
       }));
-      panelEl.appendChild(reminderBox);
+      detail.appendChild(reminderBox);
     }
 
     if (plant.notes) {
-      panelEl.appendChild(el('p', 'task-notes pc-notes', plant.notes));
+      detail.appendChild(el('p', 'task-notes pc-notes', plant.notes));
     }
 
-    panelEl.appendChild(buildCalendar({ plant: plant, show: ['water', 'feed'], selectable: false, state: null }));
-    panelEl.appendChild(buildLegend(['water', 'feed']));
+    detail.appendChild(buildCalendar({ plant: plant, show: ['water', 'feed'], selectable: false, state: null }));
+    detail.appendChild(buildLegend(['water', 'feed']));
 
     var care = el('div', 'sheet-actions pc-care');
     care.appendChild(makeButton('Полить', 'btn btn-primary', function () {
@@ -747,7 +822,9 @@
     care.appendChild(makeButton('Удобрить', 'btn btn-secondary', function () {
       openCare('feed', plantId, 'detail');
     }));
-    panelEl.appendChild(care);
+    care.children[0].prepend(careGlyph('water'));
+    care.children[1].prepend(careGlyph('feed'));
+    detail.appendChild(care);
 
     var manage = el('div', 'sheet-actions pc-manage');
     manage.appendChild(makeButton('Редактировать', 'btn btn-secondary', function () {
@@ -779,16 +856,20 @@
       });
       options.appendChild(copy);
     }
-    panelEl.appendChild(options);
-    if(cloud)panelEl.appendChild(cloud.history(plant,closeSheet));
-
-    var refresh = function () {
-      openDetail(plantId);
-    };
-    panelEl.appendChild(el('h3', 'pc-section', 'Поливы'));
-    panelEl.appendChild(buildHistory(plant, 'water', refresh, true));
-    panelEl.appendChild(el('h3', 'pc-section', 'Подкормки'));
-    panelEl.appendChild(buildHistory(plant, 'feed', refresh, true));
+    function refresh(){
+      const top=sheetEl.scrollTop,inside=panelEl.scrollTop;
+      openDetail(plantId,state);
+      sheetEl.scrollTop=top;panelEl.scrollTop=inside;
+    }
+    detail.append(careJournal(plant,state,refresh));
+    const tools=el('div','bot-tools');
+    tools.append(options);
+    if(cloud)tools.append(cloud.history(plant,closeSheet));
+    for(const summary of tools.querySelectorAll('summary')){
+      const fold=summary.parentElement;
+      summary.prepend(careGlyph(fold===options?'manage':fold.classList.contains('record-links')?'links':'history'));
+    }
+    detail.append(tools);
 
     openSheet();
     sheetEl.scrollTop = 0;
