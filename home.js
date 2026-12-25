@@ -515,7 +515,8 @@
         {name:'agenda',title:'Ближайшие события',note:m=>noteCard('calendar','Ближайшие события',m),build:(r,t)=>agendaCard(r.data,t)})
       if(window.ModoGrowth)list.splice(4,0,{name:'training',title:'Тренировки',note:m=>noteCard('growth','Тренировки',m),build:(r,t)=>workoutCard(r.items,t)})
     }
-    return list;
+    // Inline creation is a fallback for layouts without the bottom bar.
+    return dock?.parentElement ? list.filter(x=>x.name!=='quick') : list;
   }
 
   // Only presentation preferences use this account-scoped key.
@@ -552,7 +553,7 @@
     close.type='button';close.onclick=()=>add.close()
     const actions=actionsCard()
     actions.addEventListener('click',e=>{if(e.target.closest('button'))add.close()},true)
-    add.append(close,actions)
+    const header=el('div','create-header');header.append(el('h2','card-title','Добавить'),close);add.append(header,actions)
     dock.parentElement.after(add)
     for(const [key,label,path] of [
       ['planner','Планер','M4 6l2 2 4-5M4 16l2 2 4-5M13 6h7M13 16h7'],
@@ -569,7 +570,7 @@
     for(const key of ['plants','settings']){
       const original=dock.querySelector('[data-tab="'+key+'"]')
       const shortcut=el('button','dock-extra',original.textContent.trim())
-      shortcut.type='button';shortcut.onclick=()=>original.click()
+      shortcut.setAttribute('aria-label',original.getAttribute('aria-label'));shortcut.tabIndex=-1;shortcut.type='button';shortcut.onclick=()=>original.click()
       shortcut.prepend(original.querySelector('svg').cloneNode(true))
       document.querySelector('.drawer-list').append(shortcut)
     }
@@ -642,7 +643,8 @@
         const active=items.filter(x=>!x.done)
         value=active.filter(x=>x.due===today).length
         const next=active.filter(x=>x.due).sort(byDueThenCreated)[0]||active[0]
-        note='На сегодня · всего '+active.length+(next?' · '+next.title:'')
+        note='На сегодня · всего '+active.length
+        if(next)b.title=next.title
         break
       }
       case 'habits': {
@@ -659,6 +661,7 @@
       default:throw Error('unknown tile')
     }
     b.append(el('span','',section.title),el('strong','',String(value)),el('small','',note))
+    if(b.title)b.append(el('span','tile-next',b.title))
     return b
   }
 

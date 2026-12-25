@@ -1,7 +1,7 @@
 (async function () {
   'use strict';
   const authURL=document.currentScript?.src;
-  const modules=["dal.js?v=4","personal.js?v=1","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=18"];
+  const modules=["dal.js?v=4","personal.js?v=2","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=4","analytics.js?v=3","home.js?v=19"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -27,7 +27,7 @@ button:focus-visible{outline:2px solid var(--accent)}
 footer,p{text-align:center;font-size:14px;color:var(--text-secondary);line-height:1.55}
 footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
 @media(max-height:690px){main{padding:22px 0 12px}.mark{width:58px;height:58px;margin-bottom:12px}h1{margin-bottom:18px;font-size:26px}label{margin-top:14px}#submit{margin-top:22px}}
-</style><header>MODO</header><main>
+input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;border-radius:14px;height:52px}.mark{box-shadow:none;border:1px solid var(--line);border-radius:24px}#submit{background:var(--text);color:var(--bg);border-radius:15px;box-shadow:none}</style><header>MODO</header><main>
 <div class="mark"><svg width="38" height="38" viewBox="0 0 40 40"><path d="M5 18 18 6q2-2 4 0l13 12M9 15v16q0 3 3 3h16q3 0 3-3V15"/><circle cx="20" cy="21" r="3.5"/><path d="M20 25v4"/></svg></div>
 <h1 id="title">Вход в MODO</h1>
 <form novalidate autocomplete="off">

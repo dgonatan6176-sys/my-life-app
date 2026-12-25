@@ -68,6 +68,7 @@
   applyMenu()
   by('drawer-profile').onclick=()=>{
     document.querySelector('.tabbar [data-tab="settings"]').click()
+    by('profile-group').open=true
     by('screen-settings').scrollTop=0
     by('set-profile').setAttribute('tabindex','-1')
     by('set-profile').focus({preventScroll:true})
