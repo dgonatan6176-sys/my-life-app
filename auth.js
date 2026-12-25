@@ -309,7 +309,7 @@ footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
         try{
           const {mount}=await import('./pilot/ui.js?v=16');
           const {cachedRpc}=await import('./plant-model.js?v=1');
-          const library=await import('./library.js?v=3');
+          const library=await import('./library.js?v=4');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'library'));
           window.ModoLibrary=await mount(user.id,rpc,library);

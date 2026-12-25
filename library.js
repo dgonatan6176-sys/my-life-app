@@ -218,6 +218,25 @@ export async function init(repo){
       wrap.append(n);form.append(wrap)
       return n
     }
+    let saved=false
+    const fromTask=!old&&seed?.ref?.startsWith('planner:')
+    const context=el('p','card-text')
+    if(fromTask){
+      context.setAttribute('role','status')
+      context.style.overflowWrap='anywhere'
+      context.textContent='Проверяем связь с задачей…'
+      form.append(context)
+      const taskId=seed.ref.slice('planner:'.length)
+      const back=button('Отмена · вернуться к задаче',()=>dialog.close(),'btn btn-secondary')
+      form.append(back)
+      dialog.addEventListener('close',async()=>{
+        if(saved||dialog.open||!window.ModoPlanner?.openLinked)return
+        const tab=document.querySelector('.tab[data-tab="planner"]')
+        if(!tab||!document.querySelector('.tab[data-tab="library"].is-active'))return
+        tab.click()
+        try{await window.ModoPlanner.openLinked(taskId)}catch{ /* Planner remains available. */ }
+      },{once:true})
+    }
     const kind=field('kind','Тип','select')
     options(kind,Object.entries(kinds));kind.value=old?.kind||(seed?'note':by('kind').value)||'note'
     kind.disabled=!!old
@@ -296,6 +315,14 @@ export async function init(repo){
     linkBox.append(el('summary','','Связи с модулями'),linked,choices)
     let available=new Map(),seq=0
     function renderLinks(){
+      if(fromTask){
+        const label=available.get(seed.ref)
+        context.textContent=access.value==='shared'&&seed.scope==='private'
+          ?'Личная задача не будет связана с общим материалом.'
+          :!links.has(seed.ref)?'Связь с задачей убрана.'
+          :!label?'Задача недоступна. Проверьте связи перед сохранением.'
+          :label+' · '+(access.value==='shared'?'Материал увидят оба участника.':seed.scope==='shared'?'Задача общая. Материал увидите только вы.':'Материал увидите только вы.')
+      }
       linked.replaceChildren()
       for(const ref of links){
         const row=el('div','lib-info')
@@ -346,7 +373,7 @@ export async function init(repo){
       submit.disabled=true
       try{
         await save(record)
-        if(serial===ticket){const previous=scope;dialog.close();reset();if(previous!=='all')setScope(record.scope)}
+        if(serial===ticket){const previous=scope;saved=true;dialog.close();reset();if(previous!=='all')setScope(record.scope)}
       }catch{fail('Не удалось сохранить. Проверь свободное место и открой запись заново.')}
       finally{submit.disabled=false}
     }
