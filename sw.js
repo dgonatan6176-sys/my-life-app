@@ -3,10 +3,10 @@
 const root=self.registration.scope
 // CacheStorage is shared by all service workers on this origin.
 const prefix='modo:public:'+encodeURIComponent(root)+':'
-const VERSION=prefix+'20261225-3'
+const VERSION=prefix+'20261225-4'
 const authAsset='auth.js?v=28'
 const assets=[
-  authAsset,'live.js?v=1','task-tools.js?v=3','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=15',
+  authAsset,'live.js?v=1','task-tools.js?v=3','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=16',
   'dal.js?v=4','personal.js?v=1','connections.js?v=1','app.js?v=3','habits.js?v=8','planner.js?v=14','finance.js?v=16',
   'plant-art.js?v=1','plants.js?v=5','settings.js?v=23','home.js?v=18','menu.js?v=3','analytics.js?v=3',
   'pilot/ui.js?v=16','pilot/sync.js?v=10','calendar.js?v=3','library.js?v=4','growth.js?v=2','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',

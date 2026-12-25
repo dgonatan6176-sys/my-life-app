@@ -613,3 +613,13 @@ button,input,select,textarea {font-family:inherit}
 @media(max-width:365px){#home-cards .overview-tile{padding:12px}.tabbar-inner .dock-link{font-size:10px}}
 
 .overview-tile small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%}
+
+.dock-link,.dock-extra{appearance:none;border:0;background:transparent;font-family:inherit;cursor:pointer}
+.tabbar .tabbar-inner .dock-link{font-weight:500}
+.tabbar .tabbar-inner .dock-link[data-dest=add]{box-shadow:none}
+.tabbar-inner .tab[data-tab=home]{position:static;transform:none}
+#home-cards .overview-tile{border:0;cursor:pointer;font-family:inherit}
+#home-cards .overview-tile small{line-height:1.45}
+#home-cards .home-agenda .home-card-head{gap:8px;text-align:left}
+#home-cards .home-agenda .home-range{white-space:nowrap}
+#home-cards [data-go=growth] .home-card-body{padding-inline-start:0;margin-inline-start:0}
