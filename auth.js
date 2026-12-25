@@ -260,11 +260,13 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       return data;
     }
+    const trashRoot=document.getElementById('modo-trash')
+    if(trashRoot)trashRoot.emptyBin=items=>plannerRpc('empty_trash',{p_items:items})
     for(const src of modules){
       if(stopped)return;
       if(src.startsWith('finance.js')&&financeMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           if(stopped)return;
           window.ModoCategories=await mount(user.id,(action,body)=>plannerRpc(action,body,'categories'),null,false,true);
           window.ModoPlans=await mount(user.id,(action,body)=>plannerRpc(action,body,'plans'),null,false,'plans');
@@ -279,7 +281,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       if(src.startsWith('habits.js')&&habitMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           const model=await import('./habit-model.js?v=1');
           if(stopped)return;
           window.ModoHabits=await mount(user.id,(action,body)=>plannerRpc(action,body,'habits'),model);
@@ -293,7 +295,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const growth=await import('./growth.js?v=2');
           if(stopped)return;
@@ -307,7 +309,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const library=await import('./library.js?v=4');
           if(stopped)return;
@@ -321,7 +323,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       if(src.startsWith('analytics.js')){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           const {cachedRpc}=await import('./plant-model.js?v=1');
           const calendar=await import('./calendar.js?v=3');
           if(stopped)return;
@@ -341,7 +343,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
           document.querySelector('#screen-plants .subtitle').textContent='Только на этом устройстве';
         }
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           const model=await import('./plant-model.js?v=1');
           if(stopped)return;
           const rpc=model.cachedRpc((action,body)=>plannerRpc(action,body,'plants'));
@@ -358,7 +360,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       }
       if(src.startsWith('planner.js') && plannerMode!=='local'){
         try{
-          const {mount}=await import('./pilot/ui.js?v=16');
+          const {mount}=await import('./pilot/ui.js?v=17');
           if(stopped)return;
           const tools=await import('./task-tools.js?v=3');
           window.ModoPlanner=await mount(user.id,plannerRpc);

@@ -32,6 +32,52 @@ function registerBin(source,make){
     const title=root.querySelector('summary'),module=root.querySelector('[name=module]')
     const access=root.querySelector('[name=access]'),list=root.querySelector('.trash-list')
     const note=root.querySelector('[role=status]')
+    const clear=make('button','Очистить корзину','btn btn-secondary')
+    clear.type='button'
+    const panel=make('dialog','','overview-add')
+    panel.setAttribute('aria-label','Очистка корзины')
+    const prompt=make('p','','card-text')
+    const cancel=make('button','Отмена','btn btn-secondary')
+    const accept=make('button','Удалить навсегда','btn btn-primary')
+    cancel.type=accept.type='button'
+    const actions=make('div','','sheet-actions')
+    actions.style.flexWrap='wrap'
+    actions.append(cancel,accept)
+    panel.append(make('h2','Очистить корзину?','card-title'),prompt,actions)
+    note.before(clear,panel)
+    let busy=false,selection=[]
+    const eligible=x=>x.row.base?.deleted_at===x.row.deleted&&x.row.deleted&&x.row.base?.version&&!x.pending
+    clear.onclick=()=>{
+      if(busy)return
+      selection=trashRows(groups,module.value,access.value)
+      if(!selection.length)return
+      if(selection.length>500){note.textContent='За один раз можно удалить до 500 записей. Выберите раздел или тип доступа.';return}
+      if(navigator.onLine===false||selection.some(x=>!eligible(x))){
+        note.textContent='Для очистки подключитесь к интернету и дождитесь синхронизации.';return
+      }
+      const shared=selection.filter(x=>x.scope==='shared').length
+      prompt.textContent='Записей для удаления: '+selection.length+'. '+(shared?'Общих записей: '+shared+'. Они исчезнут у обоих участников. ':'')+'История и вложения тоже будут удалены. Восстановить данные будет невозможно.'
+      panel.showModal();cancel.focus()
+    }
+    cancel.onclick=()=>panel.close()
+    accept.onclick=async()=>{
+      if(busy||!panel.open)return
+      const selected=selection
+      panel.close()
+      busy=true;note.textContent='Очищаем корзину…';draw()
+      const refreshers=[...new Set(selected.map(x=>x.refresh))]
+      try{
+        const count=await root.emptyBin(selected.map(x=>({kind:x.kind,id:x.row.id,scope:x.scope,version:x.row.base.version,deleted:x.row.deleted})))
+        if(count!==selected.length)throw Error('count')
+        for(const item of selected)groups.set(item.source,groups.get(item.source).filter(x=>x.row.id!==item.row.id||x.row.deleted!==item.row.deleted))
+        note.textContent='Удалено навсегда: '+count+'.'
+      }catch{
+        note.textContent='Очистка не подтверждена. Проверьте подключение и обновите список.'
+      }finally{
+        await Promise.allSettled(refreshers.map(fn=>fn()))
+        busy=false;draw()
+      }
+    }
     let ticks=[]
     let total=0
     function draw(){
@@ -42,6 +88,10 @@ function registerBin(source,make){
       list.replaceChildren()
       if(!root.open)return
       const rows=trashRows(groups,module.value,access.value)
+      clear.hidden=!rows.length
+      clear.disabled=busy
+      clear.textContent=(module.value||access.value?'Удалить по фильтру':'Очистить корзину')+' · '+rows.length
+      module.disabled=access.disabled=busy
       if(!rows.length)list.append(make('p',all.length?'По этим фильтрам записей нет.':'Корзина пуста.','card-text'))
       for(const item of rows){
         const card=make('article','','trash-item')
@@ -49,7 +99,7 @@ function registerBin(source,make){
         const update=()=>{time.textContent=remaining(item.row).text}
         ticks.push(update);update()
         const undo=make('button','Восстановить','chip')
-        undo.type='button'
+        undo.type='button';undo.disabled=busy
         undo.onclick=async()=>{
           if(remaining(item.row).expired){draw();return}
           if(item.scope==='shared'&&!confirm('Вернуть общую запись для обоих участников?'))return
@@ -194,7 +244,8 @@ export async function mount(uid,rpc,model=null,finance=false,catalog=false) {
         })
         card.append(make('p',(growth||library||calendar)?model.short(r.body):finance?describe(r.body):r.body.title,'card-title'),make('p',r.shared?'Общее':'Личное','card-text'),countdown,undo)
         bin.append(card)
-        deletedItems.push({row:r,source:sourceName,
+        deletedItems.push({row:r,source:sourceName,refresh:sync,pending:db.pending(r),
+          kind:calendar?'calendar':library?'library':growth?'growth':garden?'plants':finance?'finance':model?'habits':'tasks',
           title:card.firstChild?.textContent||r.body.title,scope:r.shared?'shared':'private',
           restore:async()=>{
             if(remaining(r).expired)throw Error('expired')
