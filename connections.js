@@ -67,6 +67,7 @@
    const wrap=node('div','record-footer')
    const area=node('details','record-links')
    const heading=node('summary','card-title','Связи')
+   const caption=heading.firstChild
    const list=node('div','related-list'),buttons=node('div','related-actions')
    const pick=node('select','field field-select')
    pick.setAttribute('aria-label','Связать с существующей записью')
@@ -109,7 +110,7 @@
        const state=await inspect(name,record.id)
        if(ticket!==request||!wrap.isConnected)return
        const {results,missing,failed}=state
-       heading.textContent='Связи'+(results.length?' · '+results.length:'')
+       caption.textContent='Связи'+(results.length?' · '+results.length:'')
        pick.replaceChildren(new Option('Связать с существующей записью',''))
        for(const [i,c] of state.candidates.entries())pick.add(new Option([modules[c.type][0],c.title].join(' · '),String(i)))
        pick.hidden=!state.candidates.length

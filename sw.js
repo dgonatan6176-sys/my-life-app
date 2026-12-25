@@ -3,11 +3,11 @@
 const root=self.registration.scope
 // CacheStorage is shared by all service workers on this origin.
 const prefix='modo:public:'+encodeURIComponent(root)+':'
-const VERSION=prefix+'cup-2.0.0-garden1'
-const authAsset='auth.js?v=35'
+const VERSION=prefix+'cup-2.0.0-garden2'
+const authAsset='auth.js?v=36'
 const assets=[
-  authAsset,'live.js?v=1','task-tools.js?v=4','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=23',
-  'dal.js?v=4','personal.js?v=3','connections.js?v=3','app.js?v=3','habits.js?v=9','planner.js?v=15','finance.js?v=18',
+  authAsset,'live.js?v=1','task-tools.js?v=4','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=24',
+  'dal.js?v=4','personal.js?v=3','connections.js?v=4','app.js?v=3','habits.js?v=9','planner.js?v=15','finance.js?v=18',
   'plant-art.js?v=1','plants.js?v=8','settings.js?v=24','home.js?v=22','menu.js?v=5','analytics.js?v=3',
   'pilot/ui.js?v=18','pilot/sync.js?v=11','calendar.js?v=5','library.js?v=5','growth.js?v=3','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest?cup=mosaic1',
   'icon-192.png?cup=mosaic1','icon-512.png?cup=mosaic1','apple-touch-icon.png?cup=mosaic1','icon-152.png?cup=mosaic1','icon-167.png?cup=mosaic1','favicon-32.png?cup=mosaic1'

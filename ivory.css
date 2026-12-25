@@ -892,3 +892,6 @@ body.menu-open{overflow:hidden}
 .bot-tools .pc-manage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);margin:0}
 .bot-tools .pc-manage .btn{padding:4px;font-size:13px;min-width:0;white-space:normal}
 @media(max-width:360px){.bot-stat{gap:5px;padding:10px 6px;font-size:13px}.bot-detail .pc-care .btn,.bot-tools details>summary{font-size:13px!important}.bot-filters button{font-size:12px}.bot-tools .pc-manage{grid-template-columns:1fr}}
+
+#sheet-panel .bot-tools details>summary{justify-content:flex-start;gap:10px}
+#sheet-panel .bot-tools details>summary::after{margin-left:auto}
