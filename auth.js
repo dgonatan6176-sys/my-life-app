@@ -1,11 +1,11 @@
 (async function () {
   'use strict';
   const authURL=document.currentScript?.src;
-  const modules=["dal.js?v=4","personal.js?v=2","connections.js?v=2","app.js?v=3","habits.js?v=9","planner.js?v=15","finance.js?v=17","plant-art.js?v=1","plants.js?v=6","settings.js?v=23","menu.js?v=4","analytics.js?v=3","home.js?v=21"];
+  const modules=["dal.js?v=4","personal.js?v=3","connections.js?v=3","app.js?v=3","habits.js?v=9","planner.js?v=15","finance.js?v=18","plant-art.js?v=1","plants.js?v=7","settings.js?v=24","menu.js?v=5","analytics.js?v=3","home.js?v=22"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
-header{font-size:20px;letter-spacing:.28em;text-indent:.28em;font-weight:530}
+header{font-size:20px;color:var(--sage);letter-spacing:-.03em;font-weight:530}
 main{width:min(100%,360px);margin:auto;padding:40px 0 24px}
 .mark{display:grid;place-items:center;margin:0 auto 26px;width:78px;height:78px;border-radius:50%;background:var(--grad-up);border:var(--edge);box-shadow:var(--sh-up)}
 svg{fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
@@ -27,15 +27,15 @@ button:focus-visible{outline:2px solid var(--accent)}
 footer,p{text-align:center;font-size:14px;color:var(--text-secondary);line-height:1.55}
 footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
 @media(max-height:690px){main{padding:22px 0 12px}.mark{width:58px;height:58px;margin-bottom:12px}h1{margin-bottom:18px;font-size:26px}label{margin-top:14px}#submit{margin-top:22px}}
-input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;border-radius:14px;height:52px}.mark{box-shadow:none;border:1px solid var(--line);border-radius:24px}#submit{background:var(--text);color:var(--bg);border-radius:15px;box-shadow:none}</style><header>MODO</header><main>
-<div class="mark"><img src="icon-192.png?solo=1" width="78" height="78" style="border-radius:22px" alt=""></div>
-<h1 id="title">Вход в MODO</h1>
+input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;border-radius:14px;height:52px}.mark{box-shadow:none;border:1px solid var(--line);border-radius:24px}#submit{background:var(--text);color:var(--bg);border-radius:15px;box-shadow:none}#submit{background:var(--sage);color:var(--ink-on-sage)}input:focus{outline:2px solid var(--clay)}</style><header>Cup</header><main>
+<div class="mark"><img src="icon-192.png?cup=2" width="78" height="78" style="border-radius:22px" alt=""></div>
+<h1 id="title">Вход в Cup</h1>
 <form novalidate autocomplete="off">
 <div id="address"><label for="mail">Логин</label><input id="mail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ваш логин" maxlength="32" required>
 </div><div id="pass"><label for="secret">Пароль</label><div class="box"><input id="secret" type="password" autocomplete="current-password" placeholder="Введите пароль" required><button type="button" id="eye" aria-label="Показать пароль"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3L21 21" visibility="hidden"/></svg></button></div></div>
 <p role="status" id="msg"></p>
 <button id="submit"><span id="action">Войти</span><svg width="21" height="21" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-</form></main><footer>При первом входе выберите логин и введите действующий пароль MODO.</footer>
+</form></main><footer>При первом входе выберите логин и введите действующий пароль Cup.</footer>
 `;
   const by=id=>root.getElementById(id);
   const endpoint='https://npnuaogzekglcefjsksl.supabase.co/auth/v1';
@@ -90,7 +90,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       state.textContent=diagnostic?'Файлы для запуска без сети готовы. Для первого входа нужен интернет.':
         'Готово к работе без сети · доступ до 24 часов с последней проверки входа. После выхода потребуется интернет.';
     }catch(e){
-      state.textContent=diagnostic?stage+' · '+(e?.message||'остановлено'):'Автономный запуск не подтверждён. Откройте MODO повторно с интернетом.';
+      state.textContent=diagnostic?stage+' · '+(e?.message||'остановлено'):'Автономный запуск не подтверждён. Откройте Cup повторно с интернетом.';
     }finally{if(diagnostic)navigator.serviceWorker?.removeEventListener('message',report)}
   }
   const fragment=new URLSearchParams(location.hash.slice(1));
@@ -349,7 +349,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
         try{
           const {mount}=await import('./pilot/ui.js?v=18');
           const {cachedRpc}=await import('./plant-model.js?v=1');
-          const calendar=await import('./calendar.js?v=4');
+          const calendar=await import('./calendar.js?v=5');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'calendar'));
           window.ModoCalendar=await mount(user.id,rpc,calendar);
@@ -386,7 +386,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
         try{
           const {mount}=await import('./pilot/ui.js?v=18');
           if(stopped)return;
-          const tools=await import('./task-tools.js?v=3');
+          const tools=await import('./task-tools.js?v=4');
           window.ModoPlanner=await mount(user.id,plannerRpc);
           const planner=window.ModoPlanner;
           planner.tools=tools;
@@ -412,7 +412,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
           document.body.append(script);
         });
       }catch{
-        document.body.textContent='Не удалось загрузить MODO. Обновите страницу.';
+        document.body.textContent='Не удалось загрузить Cup. Обновите страницу.';
         return;
       }
     }

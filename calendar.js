@@ -1,6 +1,6 @@
 export const calendar=true
-const sources={event:'События',reminder:'Напоминания',planner:'Планер',habits:'Привычки',finance:'Финансы',series:'Расписания',plants:'Растения',diary:'Дневник',workout:'Тренировки'}
-const apis={calendar:'ModoCalendar',planner:'ModoPlanner',habits:'ModoHabits',finance:'ModoFinance',plants:'ModoGarden',growth:'ModoGrowth'}
+const sources={event:'События',reminder:'Напоминания',planner:'Планер',finance:'Финансы',series:'Расписания',plants:'Растения',diary:'Дневник',workout:'Тренировки'}
+const apis={calendar:'ModoCalendar',planner:'ModoPlanner',finance:'ModoFinance',plants:'ModoGarden',growth:'ModoGrowth'}
 const modes={date:'Без времени',all:'Весь день',time:'Интервал'}
 const repeats={none:'Без повтора',daily:'Каждый день',weekdays:'По дням недели',weekly:'Каждую неделю',monthly:'Каждый месяц',yearly:'Каждый год',custom:'Через несколько дней'}
 const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс']
@@ -73,13 +73,7 @@ export function entries(data,dates,scope,helpers={}){
         add(date,'planner',r.title,r.category,{done:r.done||date<r.due,timing:r.time?{mode:'time',from:r.time,to:r.time}:undefined})
       }
     }
-    else if(module==='habits'){
-      for(const date of dates){
-        if(date<r.start||!helpers.model)continue
-        const p=helpers.model.progress(r,date)
-        if(p.total)add(date,'habits',r.title+' · '+p.count+'/'+p.total,'',{done:p.complete})
-      }
-    }else if(module==='finance'||module==='series'){
+    else if(module==='finance'||module==='series'){
       if(r.paused)continue
       const category=helpers.cat?.(r.category)||r.category
       const amount=(r.amount/100).toLocaleString('ru-RU',{maximumFractionDigits:2})
@@ -95,17 +89,12 @@ export function entries(data,dates,scope,helpers={}){
   return list.sort((a,b)=>a.date.localeCompare(b.date)||(a.timing?.from||'').localeCompare(b.timing?.from||'')||a.title.localeCompare(b.title,'ru'))
 }
 // Use local calendar days, including through daylight saving changes.
-export function dayProgress(tasks,habits,day,model){
+export function dayProgress(tasks,day){
  let done=0,total=0
  for(const item of tasks){
    if(item.due!==day&&(!item.repeat||item.due<day||!occurs(JSON.parse(item.repeat),day)))continue
    total++
    if(item.done||item.due>day)done++
- }
- for(const h of habits){
-   if(h.start&&h.start>day)continue
-   const p=model?model.progress(h,day):{total:1,complete:h.done?.[day]}
-   if(p.total){total++;if(p.complete)done++}
  }
  return {done,total}
 }
@@ -345,7 +334,7 @@ export async function init(repo){
     const a=by('source').value,s=by('scope').value,c=by('category')
     const [first,last]=period(selected,view,+prefs.first),dates=[]
     for(let d=first;d<=last&&dates.length<42;d=shift(d,1))dates.push(d)
-    const helpers={model:window.ModoHabits?.model,cat:window.ModoCategoryName}
+    const helpers={cat:window.ModoCategoryName}
     const all=entries(data,dates,s,helpers).filter(e=>!a||a===e.type)
     const cats=new Set(all.map(e=>e.category).filter(Boolean))
     if(c.value)cats.add(c.value)

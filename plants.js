@@ -761,7 +761,7 @@
     options.appendChild(manage);
     if(!cloud && window.ModoPlantCopy){
       const copy=makeButton('Скопировать в растения','btn btn-secondary',async()=>{
-        if(!confirm('Скопировать растение с фото, заметками и уходом в MODO? Оригинал останется на устройстве.'))return;
+        if(!confirm('Скопировать растение с фото, заметками и уходом в Cup? Оригинал останется на устройстве.'))return;
         copy.disabled=true;
         try{
           const {rpc,model}=window.ModoPlantCopy;

@@ -563,7 +563,7 @@
       ['planner','Планер','M4 6l2 2 4-5M4 16l2 2 4-5M13 6h7M13 16h7'],
       ['add','Добавить','M12 4v16M4 12h16'],
       ['calendar','Календарь','M3 5h18v16H3zM7 3v4M17 3v4M3 10h18'],
-      ['more','Ещё','M4 6h16M4 12h16M4 18h16']]){
+      ['more','Ещё','M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z']]){
       const b=el('button','dock-link')
       b.type='button';b.dataset.dest=key;b.setAttribute('aria-label',label)
       b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
@@ -689,7 +689,7 @@
     const done=el('button','chip','Закрыть');done.onclick=()=>modal.close()
     const controls=el('div','solo-controls');controls.append(input,done)
     const results=el('div','solo-results')
-    modal.setAttribute('aria-label','Поиск по MODO');modal.append(controls,results);document.body.append(modal)
+    modal.setAttribute('aria-label','Поиск по Cup');modal.append(controls,results);document.body.append(modal)
     let data=[],seq=0
     function display(){
       const query=input.value.trim().toLowerCase()
@@ -797,23 +797,17 @@
     const summary=document.getElementById('home-progress')
     if(summary)summary.hidden=true
     if(summary&&(window.ModoSolo||!sections.some(s=>s.name==='planner'&&s.mode==='overview'))&&window.ModoCalendar?.home){
-      Promise.all([read('planner'),read('habits')]).then(([planner,habits])=>{
+      read('planner').then(planner=>{
         if(id!==renderId)return
-        const ok=[planner,habits].every(x=>['ok','absent'].includes(x.status))
-        const p=ok?window.ModoCalendar.home.dayProgress(planner.items||[],habits.items||[],today,window.ModoHabits?.model):null
+        const ok=[planner].every(x=>['ok','absent'].includes(x.status))
+        const p=ok?window.ModoCalendar.home.dayProgress(planner.items||[],today):null
         summary.hidden=!p?.total
         if(!p?.total)return
-        summary.textContent='Задачи и привычки · '+p.done+' из '+p.total
+        summary.textContent='Задачи · '+p.done+' из '+p.total
         summary.style.setProperty('--today',Math.round(100*p.done/p.total)+'%')
       })
     }
-    loadSection('profile').then(function (result) {
-      if (id !== renderId) {
-        return;
-      }
-      var name = result.status !== 'read-error' && result.value && typeof result.value.name === 'string' ? result.value.name : '';
-      titleEl.textContent = window.ModoSolo?'Сегодня':greeting(now.getHours()) + (name ? ', ' + name : '');
-    });
+    titleEl.textContent = window.ModoSolo?'Сегодня':greeting(now.getHours());
 
     sections.forEach(function (section, index) {
       sectionData(section.name).catch(()=>({status:"read-error"})).then(function (result) {

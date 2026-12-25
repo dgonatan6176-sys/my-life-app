@@ -2,8 +2,8 @@
   'use strict';
 
   var APP_ID = 'my-life-app';
-  var APP_NAME = 'MODO';
-  var APP_VERSION = '1.3.0';
+  var APP_NAME = 'Cup';
+  var APP_VERSION = '2.0.0';
   var FORMAT_VERSION = 2; // формат, в котором приложение создаёт копию; читаются форматы 1 и 2
   var SCHEMA_VERSION = 1; // версия схемы записей каждого раздела
 
@@ -40,14 +40,13 @@
   var ICON_CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
   var ICON_PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.6-3.6 3.4-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg>';
 
-  var profileEl = document.getElementById('set-profile');
   var backupEl = document.getElementById('set-backup');
   var aboutEl = document.getElementById('set-about');
   var fileInput = document.getElementById('import-file');
   var sheetEl = document.getElementById('sheet');
   var panelEl = document.getElementById('sheet-panel');
 
-  if (!profileEl || !backupEl || !aboutEl || !fileInput || !sheetEl || !panelEl) {
+  if (!backupEl || !aboutEl || !fileInput || !sheetEl || !panelEl) {
     return;
   }
 
@@ -675,84 +674,6 @@
     return head;
   }
 
-  /* ---------- Профиль ---------- */
-
-  async function renderProfile() {
-    profileEl.textContent = '';
-    profileEl.appendChild(el('p', 'card-title', 'Мой профиль'));
-
-    var head = el('div', 'profile-head');
-    var avatar = el('div', 'avatar');
-    var texts = el('div', 'profile-texts');
-    var nameEl = el('p', 'profile-name');
-    texts.appendChild(nameEl);
-    texts.appendChild(el('p', 'profile-sub', 'Имя и фото на этом устройстве'));
-    head.appendChild(avatar);
-    head.appendChild(texts);
-    profileEl.appendChild(head);
-
-    function showName(name) {
-      if (name) {
-        nameEl.textContent = name;
-        nameEl.classList.remove('is-empty');
-        avatar.textContent = Array.from(name)[0].toUpperCase();
-      } else {
-        nameEl.textContent = 'Имя не указано';
-        nameEl.classList.add('is-empty');
-        avatar.innerHTML = ICON_PERSON;
-      }
-    }
-
-    var form = el('form', 'set-form');
-    form.noValidate = true;
-    var label = el('label', 'field-label', 'Ваше имя');
-    label.setAttribute('for', 'profile-name-input');
-    var input = el('input', 'field');
-    input.id = 'profile-name-input';
-    input.type = 'text';
-    input.maxLength = NAME_MAX;
-    input.placeholder = 'Как к вам обращаться';
-    input.autocomplete = 'off';
-    input.setAttribute('autocapitalize', 'words');
-    input.setAttribute('enterkeyhint', 'done');
-    var status = el('p', 'set-status');
-    status.setAttribute('role', 'status');
-    var submit = el('button', 'btn btn-primary set-save', 'Сохранить имя');
-    submit.type = 'submit';
-
-    var current = (await profileRepo.read()).value.name;
-    input.value = current;
-    var updateName=window.ModoPersonal?.profile(avatar,profileEl,current,showName)||showName;
-    updateName(current);
-
-    input.addEventListener('input', function () {
-      status.textContent = '';
-      status.className = 'set-status';
-    });
-
-    form.addEventListener('submit', async function (event) {
-      event.preventDefault();
-      var value = input.value.replace(/\s+/g, ' ').trim();
-      var result = await profileRepo.save({ name: value });
-      if (result.ok) {
-        input.value = value;
-        updateName(value);
-        status.textContent = value ? 'Имя сохранено' : 'Имя удалено';
-        status.className = 'set-status is-ok';
-      } else {
-        status.textContent = dal.failureText(result);
-        status.className = 'set-status is-error';
-      }
-      input.blur();
-    });
-
-    form.appendChild(label);
-    form.appendChild(input);
-    form.appendChild(status);
-    form.appendChild(submit);
-    profileEl.appendChild(form);
-  }
-
   /* ---------- Резервная копия: экспорт ---------- */
 
   var backupStatusEl = null;
@@ -961,8 +882,8 @@
       // Без журнала копия создаётся из-за данных, которые не удалось проверить: прежняя формулировка про импорт была бы неверной
       status: summary.state === 'unreadable' ? 'journal-unreadable' : (summary.state === 'present' ? 'incomplete-import-possible' : 'data-problems'),
       warning: summary.state === 'absent' ?
-        'Аварийная копия: часть данных повреждена или не прошла проверку, поэтому обычная копия не создавалась. Это не резервная копия приложения MODO, обычный импорт её не принимает.' :
-        'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения MODO, обычный импорт её не принимает.',
+        'Аварийная копия: часть данных повреждена или не прошла проверку, поэтому обычная копия не создавалась. Это не резервная копия приложения Cup, обычный импорт её не принимает.' :
+        'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения Cup, обычный импорт её не принимает.',
       appVersion: APP_VERSION,
       createdAt: new Date().toISOString(),
       journal: body.journal,
@@ -1507,7 +1428,6 @@
     if (now.plants > 0 || incoming.plants > 0) {
       table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
     }
-    table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
     panelEl.appendChild(table);
 
     if (parsed.missing.length > 0) {
@@ -1723,7 +1643,6 @@
     table.appendChild(cmpRow('Задачи', now.tasks, incoming.tasks));
     table.appendChild(cmpRow('Операции', now.ops, incoming.ops));
     table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
-    table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
     panelEl.appendChild(table);
 
     if (parsed.missing.length > 0) {
@@ -1825,7 +1744,7 @@
     backupEl.appendChild(el('p', 'card-title', 'Резервная копия'));
     journalEl = el('div', 'set-journal');
     backupEl.appendChild(journalEl);
-    backupEl.appendChild(el('p', 'card-text', 'В файл входят локальные привычки, отметки, локальные задачи, локальные операции, локальные растения с фото и имя. Облачные растения, задачи, привычки и операции в копию не входят. Импорт их не меняет.'));
+    backupEl.appendChild(el('p', 'card-text', 'В файл входят локальные привычки, отметки, локальные задачи, локальные операции, локальные растения с фото и данные старого профиля, если они есть. Облачные растения, задачи, привычки и операции в копию не входят. Импорт их не меняет.'));
     backupCountsEl = el('p', 'set-counts');
     backupEl.appendChild(backupCountsEl);
     backupMetaEl = el('div', 'set-meta');
@@ -1942,12 +1861,14 @@
     rows.appendChild(infoRow('Версия', APP_VERSION));
     aboutEl.appendChild(rows);
     aboutEl.appendChild(el('p', 'card-text',
-      'Облачные записи синхронизируются после входа. Изменения без сети ждут отправки на этом устройстве. Имя, фото профиля и оформление хранятся локально. Ручная копия не включает фото профиля и настройки оформления.'));
+      'Органайзер с одним аккаунтом. Для входа на другом устройстве используйте логин и пароль.'));
+    aboutEl.appendChild(el('p', 'card-text', 'После первого входа и подготовки устройства можно работать без сети. Статус доступен в разделе «Профиль и вход». Изменения облачных записей отправятся после подключения.'));
+    aboutEl.appendChild(el('p', 'card-text', 'Привычки учитываются отдельно от календаря. Оформление и состав меню сохраняются на устройстве. Ручная резервная копия содержит только локальные данные.'));
   }
 
   /* ---------- Запуск ---------- */
 
-  renderProfile();
+
   renderBackup();
   renderAbout();
 

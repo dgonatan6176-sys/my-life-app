@@ -206,11 +206,12 @@ test('Planner upgrades merge independent edits and protect simultaneous schedule
  assert.equal(r.conflict.version,3)
 })
 
-test('Home overview uses due tasks and scheduled habits only',()=>{
+test('Calendar and task progress exclude habits',()=>{
  const day='2026-12-18'
  const p=cal.dayProgress([{due:day,done:true},{due:'2026-12-17'},{due:'2026-12-19',repeat:JSON.stringify({date:day,rule:'daily'})}],
- [{total:3,complete:false},{total:0},{total:2,complete:true}],day,{progress:h=>h})
- assert.deepEqual(p,{done:3,total:4})
+ day)
+ assert.deepEqual(p,{done:2,total:2})
+ assert.deepEqual(cal.entries({habits:[{start:day,title:'Read'}]},[day],'all',{model:{progress:()=>({total:1})}}),[])
 })
 test('Seven-day activity excludes other records and future workouts',()=>{
  const session={kind:'workout',date:'2026-12-31',minutes:'30'}

@@ -7,11 +7,13 @@
  }
  const ids=row=>new Set(Array.isArray(row.links)?row.links:row.links?row.links.split(','):[])
  const allowed=(from,to)=>to.scope==='shared'||from.scope==='private'&&to.scope==='private'
+ const separate=(name,type)=>(name==='calendar'&&type==='habits')||(name==='habits'&&type==='calendar')
  function resolve(name,row,data){
    const key=name+':'+row.id
    const outgoing=ids(row),results=[]
+   for(const ref of outgoing)if(separate(name,ref.split(":")[0]))outgoing.delete(ref)
    for(const [type,items] of Object.entries(data)){
-     if(!Object.hasOwn(modules,type))continue
+     if(separate(name,type)||!Object.hasOwn(modules,type))continue
      for(const other of items){
        if(other.deleted||other.deleted_at||other.conflict||other.rejected)continue
        const ref=type+':'+other.id
@@ -37,7 +39,7 @@
    const needed=new Set(['library','planner'])
    for(const ref of ids(row)){
      const type=ref.split(':')[0]
-     if(Object.hasOwn(modules,type))needed.add(type)
+     if(!separate(name,type)&&Object.hasOwn(modules,type))needed.add(type)
    }
    needed.delete(name)
    const data={}
