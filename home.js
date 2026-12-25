@@ -458,11 +458,12 @@
     const root=el('section','glass-card home-card home-agenda')
     const head=el('button','home-card-head')
     head.type='button'
-    head.append(el('span','card-title','Ближайшие события'),el('span','home-range','7 дней ›'))
+    const upcoming=items.filter(x=>x.date===today)
+    head.append(el('span','card-title',upcoming.length?'Сегодня':'Ближайшие события'),el('span','home-range','Календарь ›'))
     function jump(day){visit('calendar');api.showDay(day)}
     head.onclick=()=>jump(today);root.append(head)
     if(!items.length)root.append(el('p','home-caption','На ближайшие семь дней событий нет.'))
-    for(const e of items){
+    for(const e of (upcoming.length?upcoming:items)){
       const row=el('button','agenda-row')
       row.type='button'
       const text=el('span','agenda-copy')
@@ -520,15 +521,18 @@
   // Only presentation preferences use this account-scoped key.
   const layoutKey = 'home.layout.v1';
   const storage = window.ModoData.adapters?.localStorage();
-  const modes = {full:'Обычно', small:'Компактно', hide:'Скрыть'};
+  const tiles=['planner','habits','finance','plants'];
+  const modes = {overview:'Сводка',full:'Обычно', small:'Компактно', hide:'Скрыть'};
   function defaults() {
-    return sectionList().map(({name,title}) => ({name,title,mode:'full'}));
+    const order=['quick',...tiles,'agenda','training']
+    return sectionList().map(({name,title}) => ({name,title,mode:tiles.includes(name)?'overview':'full'})).sort((a,b)=>order.indexOf(a.name)-order.indexOf(b.name));
   }
   function readLayout() {
     const remaining = new Map(defaults().map(item => [item.name,item]));
     const ordered = [];
     try {
       const saved = JSON.parse(storage?.get(layoutKey) || "[]");
+      if (!Array.isArray(saved)||!saved.length)return defaults();
       if (Array.isArray(saved)) for (const row of saved) {
         const item = remaining.get(row?.name);
         if (!item || !Object.keys(modes).includes(row.mode)) continue;
@@ -539,6 +543,36 @@
     if(remaining.has('quick')){ordered.unshift(remaining.get('quick'));remaining.delete('quick')}
     if(remaining.has('agenda')){ordered.splice(1,0,remaining.get('agenda'));remaining.delete('agenda')}
     return ordered.concat([...remaining.values()]);
+  }
+  const dock=document.querySelector('.tabbar-inner')
+  if(dock){
+    const add=el('dialog','overview-add')
+    add.setAttribute('aria-label','Быстрое добавление')
+    const close=el('button','chip','Закрыть')
+    close.type='button';close.onclick=()=>add.close()
+    const actions=actionsCard()
+    actions.addEventListener('click',e=>{if(e.target.closest('button'))add.close()},true)
+    add.append(close,actions)
+    dock.parentElement.after(add)
+    for(const [key,label,path] of [
+      ['planner','Планер','M4 6l2 2 4-5M4 16l2 2 4-5M13 6h7M13 16h7'],
+      ['add','Добавить','M12 4v16M4 12h16'],
+      ['calendar','Календарь','M3 5h18v16H3zM7 3v4M17 3v4M3 10h18'],
+      ['more','Ещё','M4 6h16M4 12h16M4 18h16']]){
+      const b=el('button','dock-link')
+      b.type='button';b.dataset.dest=key;b.setAttribute('aria-label',label)
+      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
+      if(key!=='add')b.append(el('span','',label))
+      b.onclick=()=>key==='add'?add.showModal():key==='more'?document.getElementById('menu-open').click():visit(key)
+      dock.append(b)
+    }
+    for(const key of ['plants','settings']){
+      const original=dock.querySelector('[data-tab="'+key+'"]')
+      const shortcut=el('button','dock-extra',original.textContent.trim())
+      shortcut.type='button';shortcut.onclick=()=>original.click()
+      shortcut.prepend(original.querySelector('svg').cloneNode(true))
+      document.querySelector('.drawer-list').append(shortcut)
+    }
   }
   let layout = readLayout();
   const editor = document.getElementById('home-editor');
@@ -553,7 +587,7 @@
       const label = el('label','',item.title);
       const select = el('select','field field-select');
       select.id = label.htmlFor = 'size-' + item.name;
-      for (const [value,name] of Object.entries(modes)) select.add(new Option(name,value));
+      for (const [value,name] of Object.entries(modes)) if(value!=="overview"||tiles.includes(item.name)) select.add(new Option(name,value));
       select.value = item.mode;
       select.onchange = () => {item.mode=select.value;message.textContent='';};
       row.append(label,select);
@@ -597,6 +631,35 @@
     editor.close();
     render();
   };
+
+  function overview(section,items,today){
+    const b=el('button','glass-card overview-tile')
+    b.type='button'
+    b.onclick=()=>visit(section.name)
+    let value,note
+    switch(section.name){
+      case 'planner': {
+        const active=items.filter(x=>!x.done)
+        value=active.filter(x=>x.due===today).length
+        note='На сегодня · всего '+active.length
+        break
+      }
+      case 'habits': {
+        const p=items.map(x=>window.ModoHabits?.model?.progress(x,today)||{total:1,complete:x.done?.[today]}).filter(x=>x.total)
+        value=p.length?p.filter(x=>x.complete).length+' из '+p.length:'—'
+        note=p.length?'Выполнено':'Нет на сегодня'
+        break
+      }
+      case 'finance':
+        value=formatMoney(items.filter(x=>x.date.slice(0,7)===today.slice(0,7)&&x.type!=='income').reduce((sum,x)=>sum+x.amount,0))
+        note='Расходы за месяц'
+        break
+      case 'plants':value=items.length;note='В коллекции';break
+      default:throw Error('unknown tile')
+    }
+    b.append(el('span','',section.title),el('strong','',String(value)),el('small','',note))
+    return b
+  }
 
   function putSlot(index, node) {
     var old = slots[index];
@@ -646,7 +709,8 @@
       return {status:'ok',data:{calendar:calendar.items,planner:planner.items||[],plants:plants.items||[],series:window.ModoFinance?.calendarSeries?.()||[]}}
     }
     const summary=document.getElementById('home-progress')
-    if(summary&&window.ModoCalendar?.home){
+    if(summary)summary.hidden=true
+    if(summary&&!sections.some(s=>s.mode==='overview')&&window.ModoCalendar?.home){
       Promise.all([read('planner'),read('habits')]).then(([planner,habits])=>{
         if(id!==renderId)return
         const ok=[planner,habits].every(x=>['ok','absent'].includes(x.status))
@@ -675,7 +739,7 @@
           if (result.status === 'lossy') {
             card = section.note('Данные прочитаны частично. Проверьте раздел.');
           } else if (result.status === 'ok' || result.status === 'absent') {
-            card = section.build(result, today);
+            card = section.mode==='overview'?overview(section,result.items||[],today):section.build(result, today);
           } else {
             card = section.note(SECTION_FAILED);
           }

@@ -1,7 +1,7 @@
 (async function () {
   'use strict';
   const authURL=document.currentScript?.src;
-  const modules=["dal.js?v=4","personal.js?v=1","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=17"];
+  const modules=["dal.js?v=4","personal.js?v=1","connections.js?v=1","app.js?v=3","habits.js?v=8","planner.js?v=14","finance.js?v=16","plant-art.js?v=1","plants.js?v=5","settings.js?v=23","menu.js?v=3","analytics.js?v=3","home.js?v=18"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
