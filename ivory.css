@@ -99,7 +99,7 @@ button:focus-visible {outline:2px solid #544e49!important;outline-offset:2px}
 #fin-chart .legend-sum {grid-column:2/-1;font-size:12px}
 #fin-chart .legend-pct {grid-column:3;grid-row:1;font-size:12px}
 .plant-row .plant-thumb,.hpl-thumb {background:none;box-shadow:none}
-.plant-row .plant-thumb {width:96px;height:96px;padding:0}
+.plant-row .plant-thumb {width:clamp(72px,24vw,96px);height:clamp(72px,24vw,96px);padding:0}
 .plant-row .plant-btn {min-height:44px;font-size:14px}
 .pc-mark-water,.pc-legend-item .pc-mark-water {background:#48433e}
 .pc-mark-feed,.pc-legend-item .pc-mark-feed {background:#a7a098}
@@ -110,8 +110,6 @@ button:focus-visible {outline:2px solid #544e49!important;outline-offset:2px}
 #set-backup .set-actions .btn:nth-child(2)::before {content:'↓'}
 #set-backup .set-actions .btn:nth-child(3)::before {content:'✓'}
 @media(min-width:380px){
-  .plant-row {position:relative;padding-left:116px}
-  .plant-row .plant-thumb {position:absolute;left:10px;top:50%;transform:translateY(-50%)}
   .plant-actions {gap:8px}
   .plant-actions .plant-btn {padding:0 5px}
 }
