@@ -799,3 +799,10 @@ body .screen-header .subtitle{font-size:12px}
  .solo-week{margin:0;background:var(--surface-hi);padding:14px;border:var(--edge);border-radius:24px}
  .solo-focus{padding-top:12px}
 }
+
+#find-all{pointer-events:auto;display:grid;place-items:center;border-radius:50%}
+#find-all:active{background:var(--muted-panel)}
+.solo-search .solo-hit:hover,.solo-week button:not([aria-current]):hover{background:var(--muted-panel)}
+.solo-search .solo-hit{padding:12px 8px}
+#solo-setup .card-text{margin:0}
+#solo-intro{color:var(--text-secondary);font-size:14px}
