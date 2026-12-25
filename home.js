@@ -435,7 +435,11 @@
       ['Задача','planner','task-add','M5 12l5 5L20 6'],
       ['Событие','calendar','cal-add','M4 6h16v14H4zM8 4v4m8-4v4M4 11h16M9 15h6m-3-3v6'],
       ['Операция','finance','fin-add','M9 20V4h5a5 5 0 0 1 0 10H6m0 3h9'],
-      ['Дневник','growth','grow-add','M5 4h14v16H5zM9 4v16m3-11h4m-4 4h3']
+      ['Привычка','habits','habit-add','M5 12l4 4L19 6M21 12a9 9 0 1 1-9-9'],
+      ['Материал','library','lib-add','M4 4h16v16H4zM8 4v16'],
+      ['Растение','plants','plant-add','M5 19Q1 5 21 3Q22 19 5 19L16 8'],
+      ['Дневник','growth','grow-add','M5 4h14v16H5zM9 4v16m3-11h4m-4 4h3'],
+      ['Тренировка','growth','grow-add','M2 12h20M5 6v12M8 8v8M16 8v8M19 6v12']
     ]
     for(const [label,target,id,path] of buttons){
       const b=el('button','home-action')
@@ -444,7 +448,7 @@
       icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
       b.append(icon,el('span','',label))
       b.addEventListener('click',()=>{
-        visit(target,target==='growth'?'diary':null)
+        visit(target,target==='growth'?(label==='Тренировка'?'workout':'diary'):null)
         if(target==='calendar')window.ModoCalendar?.showDay(dateKey(new Date()))
         document.getElementById(id)?.click()
       })
@@ -644,7 +648,7 @@
         value=active.filter(x=>x.due===today).length
         const next=active.filter(x=>x.due).sort(byDueThenCreated)[0]||active[0]
         note='На сегодня · всего '+active.length
-        if(next)b.title=next.title
+        if(next&&!window.ModoSolo)b.title=next.title
         break
       }
       case 'habits': {
@@ -665,6 +669,83 @@
     return b
   }
 
+  const board=document.getElementById('dayboard')
+  const finder=document.getElementById('find-all')
+  const sources=[
+   ['planner','Планер','ModoPlanner'],['habits','Привычки','ModoHabits'],['finance','Финансы','ModoFinance'],
+   ['calendar','Календарь','ModoCalendar'],['plants','Растения','ModoGarden'],['library','Библиотека','ModoLibrary'],
+   ['growth','Саморазвитие','ModoGrowth'],['analytics','Аналитика'],['settings','Настройки']]
+  function openEntry(name,row){
+    visit(name)
+    const api=window[sources.find(s=>s[0]===name)?.[2]]
+    if(!row)return
+    if(name==='plants')window.ModoPlants?.openCard(row.id)
+    else if(api?.openLinked)Promise.resolve(api.openLinked(row.id)).catch(()=>{})
+  }
+  if(window.ModoSolo&&finder){
+    const modal=el('dialog','solo-search')
+    const input=el('input','field')
+    input.type='search';input.placeholder='Найти запись или раздел';input.setAttribute('aria-label','Поиск')
+    const done=el('button','chip','Закрыть');done.onclick=()=>modal.close()
+    const controls=el('div','solo-controls');controls.append(input,done)
+    const results=el('div','solo-results')
+    modal.setAttribute('aria-label','Поиск по MODO');modal.append(controls,results);document.body.append(modal)
+    let data=[],seq=0
+    function display(){
+      const query=input.value.trim().toLowerCase()
+      results.replaceChildren()
+      for(const [name,label,row,detail] of data.filter(x=>!query?!x[2]:(x[1]+' '+x[3]).toLowerCase().includes(query)).slice(0,60)){
+        const item=el('button','solo-hit')
+        item.append(el('span','',label),el('small','',row?sources.find(s=>s[0]===name)[1]:'›'))
+        item.onclick=()=>{modal.close();openEntry(name,row)}
+        results.append(item)
+      }
+      if(!results.childElementCount)results.append(el('p','card-text','Совпадений нет'))
+    }
+    input.oninput=display
+    modal.onclose=()=>{seq++;data=[];input.value='';results.replaceChildren()}
+    finder.onclick=async()=>{
+      const id=++seq
+      data=sources.map(([n,l])=>[n,l,null,'']);display();modal.showModal();input.focus()
+      const entries=await Promise.all(sources.map(async([n,l,k])=>{
+        try{
+          const view=await window[k]?.view()
+          return (view?.items||[]).map(r=>[n,r.title||r.name||(n==='finance'?formatMoney(r.amount)+' · '+r.date:r.notes?.slice(0,70)||l),r,[r.notes,r.category,r.date,r.due,r.tags].join(' ')])
+        }catch{return []}
+      }))
+      if(id===seq){data.push(...entries.flat());display()}
+    }
+  }
+  async function paintDay(today,read,id){
+    const [tasks,habits]=await Promise.all([read('planner'),read('habits')])
+    if(renderId!==id)return
+    const week=el('div','solo-week')
+    for(let i=0;i<7;i++){
+      const day=addDays(today,i), date=new Date(day+'T12:00:00')
+      const button=el('button','')
+      button.setAttribute('aria-label',date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))
+      if(!i)button.setAttribute('aria-current','date')
+      button.append(el('small','',date.toLocaleDateString('ru-RU',{weekday:'short'})),el('span','',String(date.getDate())))
+      button.onclick=()=>{visit('calendar');window.ModoCalendar?.showDay(day)}
+      week.append(button)
+    }
+    const focus=el('section','solo-focus')
+    const active=(tasks.items||[]).filter(x=>!x.done&&(!x.due||x.due<=today)).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))
+    const routines=(habits.items||[]).filter(x=>{const p=window.ModoHabits?.model?.progress(x,today);return p?.total&&!p.complete})
+    const agenda=[...active.filter(x=>x.due),...routines,...active.filter(x=>!x.due)]
+    const heading=el('div','solo-controls')
+    const go=el('button','','Все задачи ›');go.onclick=()=>visit('planner')
+    heading.append(el('h2','','На очереди'),go);focus.append(heading)
+    for(const row of agenda.slice(0,3)){
+      const h=routines.includes(row)
+      const btn=el('button','solo-hit')
+      btn.append(el('span','',row.title||row.name),el('small','',h?'Привычка':row.due?(row.due<today?'Просрочено':row.time||'Сегодня'):'Без срока'))
+      btn.onclick=()=>openEntry(h?'habits':'planner',row)
+      focus.append(btn)
+    }
+    if(!agenda.length)focus.append(el('p','card-text',tasks.status==='ok'&&habits.status==='ok'?'На сегодня всё. Новое дело можно добавить через плюс.':'Загружаем дела…'))
+    board.replaceChildren(week,focus)
+  }
   function putSlot(index, node) {
     var old = slots[index];
     slots[index] = node;
@@ -712,9 +793,10 @@
       if([calendar,planner,plants].some(x=>!['ok','absent'].includes(x.status)))throw Error('incomplete')
       return {status:'ok',data:{calendar:calendar.items,planner:planner.items||[],plants:plants.items||[],series:window.ModoFinance?.calendarSeries?.()||[]}}
     }
+    if(window.ModoSolo&&board)paintDay(today,read,id)
     const summary=document.getElementById('home-progress')
     if(summary)summary.hidden=true
-    if(summary&&!sections.some(s=>s.name==='planner'&&s.mode==='overview')&&window.ModoCalendar?.home){
+    if(summary&&(window.ModoSolo||!sections.some(s=>s.name==='planner'&&s.mode==='overview'))&&window.ModoCalendar?.home){
       Promise.all([read('planner'),read('habits')]).then(([planner,habits])=>{
         if(id!==renderId)return
         const ok=[planner,habits].every(x=>['ok','absent'].includes(x.status))
@@ -730,7 +812,7 @@
         return;
       }
       var name = result.status !== 'read-error' && result.value && typeof result.value.name === 'string' ? result.value.name : '';
-      titleEl.textContent = greeting(now.getHours()) + (name ? ', ' + name : '');
+      titleEl.textContent = window.ModoSolo?'Сегодня':greeting(now.getHours()) + (name ? ', ' + name : '');
     });
 
     sections.forEach(function (section, index) {

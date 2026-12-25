@@ -760,8 +760,8 @@
     options.appendChild(el('summary', '', 'Управление растением'));
     options.appendChild(manage);
     if(!cloud && window.ModoPlantCopy){
-      const copy=makeButton('Скопировать в личные растения','btn btn-secondary',async()=>{
-        if(!confirm('Скопировать растение с фото, заметками и уходом в личное облако? Оригинал останется на устройстве.'))return;
+      const copy=makeButton('Скопировать в растения','btn btn-secondary',async()=>{
+        if(!confirm('Скопировать растение с фото, заметками и уходом в MODO? Оригинал останется на устройстве.'))return;
         copy.disabled=true;
         try{
           const {rpc,model}=window.ModoPlantCopy;
@@ -770,9 +770,9 @@
           const hex=[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('');
           const key=hex.slice(0,32);
           const versions=await rpc('read',{p_task:key});
-          if(versions.length){toast('Карточка уже скопирована. Проверьте личные растения и корзину.');return;}
+          if(versions.length){toast('Карточка уже скопирована. Проверьте растения и корзину.');return;}
           await rpc('write',{p_action:'create',p_task:key,p_op:hex.slice(32),p_patch:model.encode(plant),p_base:0,p_shared:false});
-          toast('Копия сохранена в личных растениях');
+          toast('Копия сохранена в растениях');
         }catch(e){
           toast(e.message==='conflict'||e.message==='operation mismatch'?'Копия уже существует':'Не удалось подтвердить копирование. Проверьте соединение и список растений.');
         }finally{copy.disabled=false;}
@@ -871,7 +871,7 @@
       access.setAttribute('aria-label','Доступ к растению');
       access.add(new Option('Личное · только я','private'));
       access.add(new Option('Общее · для семьи','shared'));
-      form.appendChild(access);
+      if(!window.ModoSolo)form.appendChild(access);
       var notice=el('p','card-text','Оба участника увидят фото, заметки и историю и смогут менять карточку.');
       notice.hidden=true;
       access.onchange=()=>{notice.hidden=access.value!=='shared';};
@@ -1016,13 +1016,13 @@
       });
     });
 
-    form.appendChild(el('label', 'field-label', 'Общие заметки'));
+    form.appendChild(el('label', 'field-label', 'Заметки'));
     var notes = el('textarea', 'field field-area');
     notes.maxLength = NOTES_MAX;
     notes.rows = 3;
     notes.placeholder = 'Свет, грунт, особенности ухода (необязательно)';
     notes.value = plant ? plant.notes : '';
-    notes.setAttribute('aria-label', 'Общие заметки');
+    notes.setAttribute('aria-label', 'Заметки');
     form.appendChild(notes);
     if(cloud){
       var reminder=el('input','field field-date');
@@ -1131,7 +1131,7 @@
     var info = el('span', 'plant-info');
     info.appendChild(el('span', 'plant-name', plant.name));
     if(cloud){
-      info.appendChild(el('span','plant-status plant-status-sub',plant.scope==='shared'?'Общее':'Личное'));
+
       if(plant.reminder)info.appendChild(el('span','plant-status'+(plant.reminder<=today?' plant-due':''),shortDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
     }
     var watered = wateredOn(plant, today);

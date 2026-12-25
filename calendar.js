@@ -154,7 +154,7 @@ function field(form,name,label,value,kind='text'){
   wrap.append(node);form.append(wrap)
   return node
 }
-const access={private:'Личное',shared:'Общее'}
+const access={private:'',shared:''}
 const defaultPrefs={first:'1',start:'08:00',end:'22:00',clock:'24'}
 export function displayTime(t,prefs){
   if(!t||t.mode!=='time')return t?.mode==='all'?'Весь день':''
@@ -307,7 +307,7 @@ export async function init(repo){
         if(!k.startsWith('x_')||!v)continue
         count++
         const box=el('div','cal-exception')
-        box.append(el('p','',row.title+' · '+access[row.scope]),
+        box.append(el('p','',row.title),
           el('p','card-text',k.slice(2)+(v.skip?' · Пропущено':' → '+v.date+' · '+v.title)),
           button('Вернуть по расписанию',()=>{
             if(confirm('Вернуть исходный повтор вместо изменения?'))commit({...row,[k]:null},false,k.slice(2))

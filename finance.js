@@ -332,7 +332,7 @@
     if(!catalog||!key.startsWith('@'))return key;
     var c=cats.find(c=>catKey(c)===key);
     if(!c)return 'Категория недоступна';
-    return c.title+(detail&&scope==='all'?' · '+label(c.scope):'')+(c.notes==='archived'?' · архив':'');
+    return c.title+(c.notes==='archived'?' · архив':'');
   }
   async function refreshCats(){
     var ticket=++catSeq, result=await catalog.view();
@@ -395,9 +395,8 @@
     panelEl.textContent='';
     panelEl.appendChild(buildSheetHeader('Мои категории'));
     var box=el('div','sheet-form fin-form');
-    box.append(pick('Вид операции',[['expense','Расходы'],['income','Доходы']],kind,v=>manage(v,area,archived)),
-      pick('Доступ категории',[['private','Личное'],['shared','Общее']],area,v=>manage(kind,v,archived)));
-    box.appendChild(el('p','card-text',area==='shared'?'Оба участника могут использовать и менять эти категории.':'Только для ваших личных операций.'));
+    box.append(pick('Вид операции',[['expense','Расходы'],['income','Доходы']],kind,v=>manage(v,area,archived)));
+    
     var msg=el('p','field-error','');msg.setAttribute('role','alert');
     var busy=false;
     async function save(c,title,state){
@@ -464,7 +463,7 @@
     var today=dateKey(new Date());
     var status=left<=0?'Цель достигнута':today>p.due?'Срок прошёл':today<p.date?'Ещё не начата':'Осталось накопить';
     var heading=el('p','card-title',goal?p.notes:name);
-    var sub=label(p.scope)+(goal?' · '+name+' · до '+formatDate(p.due):' · '+p.date.slice(0,7));
+    var sub=(goal?name+' · до '+formatDate(p.due):p.date.slice(0,7));
     var value=el('p','card-text',signedMoney(amount)+' из '+formatMoney(p.amount)+' · '+pct.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%');
     var track=el('div',''),fill=el('div','');
     track.style.cssText='height:7px;border-radius:6px;background:rgba(128,120,110,.17);overflow:hidden';
@@ -535,7 +534,7 @@
     }
     var access=pick('Доступ плана',[['private','Личное'],['shared','Общее']],area,v=>{area=v;options('');preview()});
     access.disabled=!!p;
-    form.appendChild(field('Доступ',access));
+    if(!window.ModoSolo)form.appendChild(field('Доступ',access));
     var hint=el('p','card-text','');form.appendChild(hint);
     var title=goal?input('Название цели',p?.notes||''):null;
     if(goal)title.maxLength=60;
@@ -546,7 +545,7 @@
     var slot=el('div',''),category;
     form.appendChild(slot);
     function options(current){
-      hint.textContent=area==='shared'?'Оба участника видят и меняют план. Учитываются только общие операции.':'Учитываются только ваши личные операции.';
+      hint.hidden=true;
       var kind=goal?'income':'expense';
       var keys=CATEGORIES[kind].concat(cats.filter(c=>c.scope===area&&c.category===kind&&c.notes==='active').map(catKey));
       if(current&&!keys.includes(current))keys.push(current);
@@ -643,7 +642,7 @@
   function renderSummary(stats) {
     summaryEl.textContent = '';
 
-    summaryEl.appendChild(el('p', 'fin-label', cloud?(scope==='all'?'Баланс всех доступных операций':scope==='private'?'Личный баланс':'Общий баланс'):'Общий баланс'));
+    summaryEl.appendChild(el('p','fin-label','Баланс'));
     var balanceText = (stats.balance < 0 ? '−' : '') + formatMoney(stats.balance);
     var balance = el('p', 'fin-balance' + (balanceText.length > 13 ? ' is-long' : '') + (stats.balance < 0 ? ' is-negative' : ''), balanceText);
     summaryEl.appendChild(balance);
@@ -806,7 +805,7 @@
       (op.type === 'income' ? 'Доход ' : 'Расход ') + formatMoney(op.amount) + ', ' + catName(op.category) + ', ' + formatDate(op.date)
     );
     info.appendChild(el('span', 'task-title', catName(op.category)));
-    var sub = (cloud?label(op.scope)+' · ':'') + formatDate(op.date) + (op.notes ? ' · ' + op.notes.replace(/\s+/g, ' ') : '');
+    var sub = formatDate(op.date) + (op.notes ? ' · ' + op.notes.replace(/\s+/g, ' ') : '');
     info.appendChild(el('span', 'task-due fin-sub', sub));
     info.addEventListener('click', function () {
       openDetails(op.id);
@@ -939,7 +938,7 @@
       card.style.cssText='display:grid;gap:9px;padding:16px;overflow-wrap:anywhere';
       var freq=periods.find(x=>x[0]===r.freq)[1];
       card.append(el('p','card-title',catName(r.category)+' · '+formatSigned(r.amount,r.type)),
-        el('p','card-text',label(r.scope)+' · '+freq+(r.until?' · до '+formatDate(r.until):'')),
+        el('p','card-text',freq+(r.until?' · до '+formatDate(r.until):'')),
         el('p','card-text',(r.paused?'На паузе':ready?'Ждёт подтверждения':'Следующая операция')+' · '+formatDate(r.date)));
       if(r.notes)card.appendChild(el('p','task-notes',r.notes));
       var actions=el('div','chips');
@@ -1199,9 +1198,9 @@
       });
       access.value=op?op.scope:'private';
       access.disabled=!!op;
-      form.appendChild(field('Доступ',access));
+      if(!window.ModoSolo)form.appendChild(field('Доступ',access));
       var hint=el('p','card-text');
-      function explain(){ hint.textContent=access.value==='shared'?'Оба участника смогут видеть, менять и удалять операцию.':'Операция видна только вам.'; }
+      function explain(){hint.hidden=true}
       access.addEventListener('change',()=>{
         explain();
         fillCategories(CATEGORIES[type].includes(category.value)?category.value:null);
@@ -1288,7 +1287,7 @@
     panelEl.appendChild(el('p', 'task-notes' + (op.notes ? '' : ' is-empty'), op.notes || 'Заметок нет'));
 
     if(cloud){
-      panelEl.appendChild(el('p','card-text',label(op.scope)));
+      void 0;
       panelEl.appendChild(cloud.history(op,closeSheet));
     }
     var box = el('div', 'menu-actions');

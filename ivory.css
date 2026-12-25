@@ -749,3 +749,53 @@ body:has(.dock-link[data-dest=add]) #home-cards>.home-actions{display:none}
 #screen-settings .pref>summary svg{color:inherit}
 [data-theme=dark] #screen-settings .pref{color:var(--text)}
 [data-theme=dark] #screen-settings #appearance button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+
+/* MODO Solo */
+:root{--bg:#f5f3ed;--surface-hi:#fffefa;--text:#262521;--text-secondary:#68665f}
+body .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-inline:16px}
+body .topbar-title{display:flex;align-items:center;gap:10px;position:static;transform:none;font-size:13px;letter-spacing:.25em}
+.topbar-title img{border-radius:9px}
+#connection-note{right:64px!important}
+#find-all,.solo-week button,.solo-hit,.solo-controls button,#solo-intro{appearance:none;border:0;background:none;font:inherit;color:var(--text);cursor:pointer}
+#find-all{width:44px;height:44px;display:grid;place-items:center}
+#solo-intro:not([hidden]){display:flex;justify-content:space-between;width:100%;border-bottom:var(--edge);padding:12px 0;margin-bottom:12px;font-size:14px}
+#solo-setup:not([hidden]){display:grid;gap:12px;margin:14px 0}
+#solo-setup .field{width:100%;min-width:0}
+#screen-home .screen-header{position:relative;margin:12px 0 10px}
+#screen-home #home-date{font-size:14px;letter-spacing:0}
+#screen-home #home-title{font-size:clamp(34px,9vw,48px);font-weight:500;letter-spacing:-.055em}
+#home-progress:after{background:linear-gradient(to right,var(--text) var(--today),var(--line) var(--today));height:3px}
+.solo-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:18px 0}
+.solo-week button{display:grid;justify-items:center;gap:6px;padding:10px 0;border-radius:18px;font-size:16px;font-weight:530}
+.solo-week small{font-size:12px;opacity:.8}
+.solo-week button[aria-current]{background:var(--text);color:var(--bg)}
+.solo-focus{border-radius:24px;padding:18px 19px 10px;background:var(--surface-hi);border:var(--edge)}
+.solo-controls,.solo-hit{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.solo-controls h2,.solo-section{font-size:19px;letter-spacing:-.035em;font-weight:550;margin:0}
+.solo-section{margin:24px 0 12px}
+.solo-controls button{font-size:13px;padding:10px 0;color:var(--text-secondary)}
+.solo-hit{width:100%;text-align:left;font-size:15px;min-height:52px;padding:10px 0;border-top:var(--edge);overflow-wrap:anywhere}
+.solo-hit span{flex:1;min-width:0}
+.solo-hit small{font-size:12px;color:var(--text-secondary)}
+.solo-focus .solo-hit:before{content:'';width:9px;height:9px;border:1px solid var(--text-secondary);border-radius:50%}
+.solo-focus p{padding:12px 0}
+body dialog.solo-search{width:min(94vw,580px);max-height:80dvh;padding:18px;margin:auto}
+.solo-search::backdrop{background:#1118}
+.solo-search input{flex:1;min-width:0}
+.solo-results{overflow:auto;max-height:56dvh;margin-top:14px}
+body .overview-add .home-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body .overview-add .home-action{display:flex;align-items:center;gap:8px;background:var(--surface-hi);border:var(--edge);padding:12px 8px;font-size:13px;border-radius:15px;min-height:58px}
+body .overview-add .home-action-icon{width:26px;height:26px;border:none}
+body .overview-add .home-action svg{width:20px;height:20px}
+#screen-home #home-cards .overview-tile{padding:16px;border-radius:19px}
+#screen-home .tile-next,#lib-access,#grow-scope,#cal-scope,.stats-scope,[name=access],.segment[aria-label^="Доступ"],[role=group][aria-label^="Доступ"],label:has(>select[name=scope]),.grow-field:has(select[name=scope]),.lib-field:has(select[name=scope]),.cal-field:has(select[name=scope]){display:none!important}
+#screen-settings #modo-trash .trash-filters{display:block}
+#screen-settings .trash-filters select{width:100%}
+body .screen-header .subtitle{font-size:12px}
+#screen-habits .habit-week,#screen-planner #tasks-filter,#screen-finance #fin-summary{margin-top:8px}
+@media(min-width:820px){
+ #screen-home{max-width:1130px;margin:auto}
+ #dayboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start;gap:24px}
+ .solo-week{margin:0;background:var(--surface-hi);padding:14px;border:var(--edge);border-radius:24px}
+ .solo-focus{padding-top:12px}
+}

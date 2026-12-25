@@ -89,7 +89,7 @@ export async function init(repo){
   }
   function show(r){
     head(r.title)
-    dialog.append(el('p','card-text',human(r.date)+' · '+scopeText(r)))
+    dialog.append(el('p','card-text',human(r.date)))
     for(const url of r.image)dialog.append(photo(url,r.kind==='book'?'Обложка':'Фотография'))
     if(r.notes)dialog.append(el('p','grow-text',r.notes))
     for(const k of fields[r.kind])if(r[k])dialog.append(el('p','grow-text',line(k,r[k])))
@@ -123,7 +123,7 @@ export async function init(repo){
       warning.hidden=true
       access.onchange=()=>{warning.hidden=access.value!=='shared'}
       form.append(warning)
-    }else form.append(el('span','card-text',scopeText(old)))
+    }else void 0
     if(type!=='goal'){
       const title=field('title',type==='book'?'Название книги':type==='workout'?'Вид тренировки':'Заголовок · необязательно')
       title.required=type!=='diary'
@@ -162,7 +162,7 @@ export async function init(repo){
       status.onchange=total.oninput=syncPage;syncPage()
       field('notes','Заметки','textarea')
     }else if(type==='goal'){
-      form.append(el('p','card-text','Учитываются все книги выбранного доступа. Для страниц суммируется текущий прогресс каждой книги.'))
+      form.append(el('p','card-text','Учитываются все книги. Для страниц суммируется текущий прогресс каждой книги.'))
       number('books');number('pages')
     }else{
       number('minutes',1,1440,true)
@@ -261,7 +261,7 @@ export async function init(repo){
     if(r.image.length)tile.append(photo(r.image[0],r.title))
     const body=el('span','grow-body')
     const meta=kind==='book'?statuses[r.status]:human(r.date)
-    body.append(el('small','',meta+' · '+scopeText(r)+(r.image.length>1?' · Фото '+r.image.length:'')),el('span','card-title',r.title))
+    body.append(el('small','',meta+(r.image.length>1?' · Фото '+r.image.length:'')),el('span','card-title',r.title))
     if(kind==='book'){
       if(r.author)body.append(el('span','card-text',r.author))
       body.append(progress(+r.page,+r.total),el('small','',r.page+' из '+r.total+' стр.'))
@@ -299,7 +299,7 @@ export async function init(repo){
     if(kind==='book'){
       for(const goal of active.filter(r=>r.kind==='goal')){
         const box=button('',()=>show(goal),'glass-card grow-goal')
-        box.append(el('small','','Цель · '+scopeText(goal)))
+        box.append(el('small','','Цель'))
         const books=relevant.filter(b=>b.scope===goal.scope)
         for(const [k,value] of [['books',books.filter(b=>b.status==='done').length],['pages',sum(books,'page')]]){
           if(+goal[k])box.append(el('span','',labels[k]+' · '+value+' из '+goal[k]),progress(value,+goal[k]))

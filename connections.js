@@ -109,7 +109,7 @@
        const {results,missing,failed}=state
        heading.textContent='Связи'+(results.length?' · '+results.length:'')
        pick.replaceChildren(new Option('Связать с существующей записью',''))
-       for(const [i,c] of state.candidates.entries())pick.add(new Option([modules[c.type][0],c.title,c.scope==='shared'?'Общее':'Личное'].join(' · '),String(i)))
+       for(const [i,c] of state.candidates.entries())pick.add(new Option([modules[c.type][0],c.title].join(' · '),String(i)))
        pick.hidden=!state.candidates.length
        pick.onchange=async()=>{
          if(pick.value==='')return
@@ -121,7 +121,7 @@
        status.textContent=failed?'Часть разделов недоступна.':missing?'Недоступных связей · '+missing:results.length?'':'Связанных записей пока нет.'
        for(const item of results){
          const b=action('',()=>navigate(item.type,item.ref),'related-open')
-         const meta=[modules[item.type][0],item.scope==='shared'?'Общее':'Личное']
+         const meta=[modules[item.type][0]]
          if(item.back&&!item.direct)meta.push('Ссылается сюда')
          b.append(node('small','',meta.join(' · ')),node('span','',item.title))
          list.append(b)

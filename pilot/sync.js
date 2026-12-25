@@ -128,6 +128,7 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
       for (const r of rows) {
         const remote=map.get(r.id)
         map.delete(r.id)
+        if(globalThis.ModoSolo&&r.shared)continue
         if (!remote && r.base) {store.delete(r.id);continue}
         // A delete acknowledgement returns a version only. Use the authoritative
         // timestamp on the next read without overwriting a queued restore.
@@ -157,6 +158,7 @@ export async function connect(uid,rpc,device='primary',kind='tasks') {
       await pull()
       let problem
       for (const row of await transact()) {
+        if(globalThis.ModoSolo&&row.shared)continue
         if (row.conflict || row.rejected || !pending(row)) continue
         let sent
         await transact((rows,store)=>{

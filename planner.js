@@ -394,7 +394,7 @@
     info.appendChild(el('span', 'task-title', task.title));
     var meta = el('span', 'task-meta');
     meta.appendChild(el('span', 'task-cat', task.category));
-    if(cloud)meta.appendChild(el('span','task-cat',task.scope==='shared'?'Общее':'Личное'));
+
     meta.appendChild(el('span', 'task-due', dueLabel(task)));
     info.appendChild(meta);
     const details=tools?.label(task,cloud.seat);
@@ -632,7 +632,7 @@
     form.appendChild(dueRow);
     form.appendChild(catLabel);
     form.appendChild(cat);
-    if(cloud && !task)form.append(el('label','field-label','Доступ'),scope);
+    if(cloud && !task && !window.ModoSolo)form.append(el('label','field-label','Доступ'),scope);
     var extras=tools?.editor(form,task,scope,due,cloud.seat,seed);
     form.appendChild(actions);
     panelEl.appendChild(form);

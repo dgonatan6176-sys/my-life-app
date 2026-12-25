@@ -3,14 +3,14 @@
 const root=self.registration.scope
 // CacheStorage is shared by all service workers on this origin.
 const prefix='modo:public:'+encodeURIComponent(root)+':'
-const VERSION=prefix+'20261225-8'
-const authAsset='auth.js?v=31'
+const VERSION=prefix+'solo-1'
+const authAsset='auth.js?v=32'
 const assets=[
-  authAsset,'live.js?v=1','task-tools.js?v=3','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=19',
-  'dal.js?v=4','personal.js?v=2','connections.js?v=1','app.js?v=3','habits.js?v=8','planner.js?v=14','finance.js?v=16',
-  'plant-art.js?v=1','plants.js?v=5','settings.js?v=23','home.js?v=20','menu.js?v=4','analytics.js?v=3',
-  'pilot/ui.js?v=17','pilot/sync.js?v=10','calendar.js?v=3','library.js?v=4','growth.js?v=2','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest',
-  'icon-192.png','icon-512.png','apple-touch-icon.png','icon-152.png','icon-167.png','favicon-32.png'
+  authAsset,'live.js?v=1','task-tools.js?v=3','style.css?v=7','modo.css?v=3','plants.css?v=1','ivory.css?v=20',
+  'dal.js?v=4','personal.js?v=2','connections.js?v=2','app.js?v=3','habits.js?v=9','planner.js?v=15','finance.js?v=17',
+  'plant-art.js?v=1','plants.js?v=6','settings.js?v=23','home.js?v=21','menu.js?v=4','analytics.js?v=3',
+  'pilot/ui.js?v=18','pilot/sync.js?v=11','calendar.js?v=4','library.js?v=5','growth.js?v=3','plant-model.js?v=1','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest?solo=1',
+  'icon-192.png?solo=1','icon-512.png?solo=1','apple-touch-icon.png?solo=1','icon-152.png?solo=1','icon-167.png?solo=1','favicon-32.png?solo=1'
 ]
 const paths=new Set(assets.map(path=>new URL(path,root).href))
 const shell=new URL('index.html',root).href

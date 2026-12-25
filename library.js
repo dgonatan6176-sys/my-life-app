@@ -143,7 +143,7 @@ export async function init(repo){
     const ticket=head(r.title)
     const error=el('p','field-error')
     const info=el('div','lib-info')
-    info.append(el('small','',[kinds[r.kind],scopeText(r),r.category].filter(Boolean).join(' · ')))
+    info.append(el('small','',[kinds[r.kind],r.category].filter(Boolean).join(' · ')))
     function star(){
       const b=button(r.favorite?'★':'☆',async()=>{
         b.disabled=true
@@ -321,7 +321,7 @@ export async function init(repo){
           ?'Личная задача не будет связана с общим материалом.'
           :!links.has(seed.ref)?'Связь с задачей убрана.'
           :!label?'Задача недоступна. Проверьте связи перед сохранением.'
-          :label+' · '+(access.value==='shared'?'Материал увидят оба участника.':seed.scope==='shared'?'Задача общая. Материал увидите только вы.':'Материал увидите только вы.')
+          :label
       }
       linked.replaceChildren()
       for(const ref of links){

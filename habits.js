@@ -333,7 +333,7 @@
     row.appendChild(info);
     if(cloud){
       const p=model.progress(habit,todayKey);
-      info.appendChild(el('p','habit-streak',(habit.scope==='shared'?'Общее':'Личное')+' · '+model.scheduleLabel(habit)));
+      info.appendChild(el('p','habit-streak',model.scheduleLabel(habit)));
       if(!p.total)info.appendChild(el('p','habit-streak','Сегодня выходной'));
       else if(p.total===1)row.appendChild(check);
       else{
@@ -489,7 +489,7 @@
       if(!habit){
         access.setAttribute('aria-label','Доступ');
         access.add(new Option('Личное','private'));access.add(new Option('Общее · один прогресс на двоих','shared'));
-        schedule.append(el('p','field-label','Доступ'),access);
+        if(!window.ModoSolo)schedule.append(el('p','field-label','Доступ'),access);
       }else schedule.append(el('p','card-text','Новое расписание действует с сегодняшнего дня.'));
     }
     form.addEventListener('submit', async function (event) {
@@ -641,7 +641,7 @@
 
     panelEl.textContent = '';
     panelEl.appendChild(buildSheetHeader((cloud?habit.title:habit.name), streakText(calcStreak(habit))));
-    if(cloud)panelEl.appendChild(el('p','card-text',(habit.scope==='shared'?'Общее':'Личное')+' · '+model.scheduleLabel(habit)));
+    if(cloud)panelEl.appendChild(el('p','card-text',model.scheduleLabel(habit)));
     panelEl.appendChild(buildCalendar(habit));
 
     var box = el('div', 'menu-actions');
