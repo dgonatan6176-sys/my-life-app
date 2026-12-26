@@ -900,9 +900,9 @@ body.menu-open{overflow:hidden}
 #screen-home #home-adjust{background:var(--surface-hi);border:var(--edge);border-radius:16px;box-shadow:none}
 #home-cards #dayboard{min-width:0}
 #dayboard .solo-week{background:var(--surface-hi);padding:7px;border-radius:23px;margin:0;border:var(--edge)}
-#dayboard .solo-focus{margin-top:12px;background:linear-gradient(120deg,var(--surface-hi) 45%,var(--herb-bg));border-radius:23px}
+#dayboard .solo-focus{margin-top:12px;background:var(--surface-hi);border-radius:23px}
 @media(min-width:800px){#home-cards #dayboard{gap:16px;align-items:stretch}#dayboard .solo-focus{margin:0}#dayboard .solo-week{align-items:center}}
-#screen-home #home-cards .overview-tile{box-shadow:none;border:var(--edge);border-radius:22px;background:linear-gradient(150deg,var(--surface-hi) 50%,color-mix(in srgb,var(--tone,var(--herb-bg)) 68%,var(--surface-hi)));gap:5px}
+#screen-home #home-cards .overview-tile{box-shadow:none;border:var(--edge);border-radius:22px;background:var(--tone,var(--herb-bg));gap:5px}
 #home-cards [data-module=finance],#home-cards [data-module=planner]{--tone:var(--clay-bg)}
 #home-cards .module-caption{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:550}
 .module-caption svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
