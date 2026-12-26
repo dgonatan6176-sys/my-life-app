@@ -228,6 +228,116 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       if(!login)document.querySelector('#solo-intro').hidden=false
     }
     setLogin(profile.login)
+    const changes=document.createElement('div')
+    changes.style.cssText='display:grid;gap:8px;margin:12px 0'
+    changes.innerHTML=`<button class="btn" type="button">Изменить логин</button><button class="btn" type="button">Изменить пароль</button><p role="status" style="margin:0;font-size:14px"></p>`
+    setup.after(changes)
+    const box=document.createElement('dialog')
+    box.id='cup-credentials'
+    box.setAttribute('aria-labelledby','cred-title')
+    box.innerHTML=`<style>
+      #cup-credentials{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:90dvh;overflow:auto;padding:22px;border:none;border-radius:24px;background:#faf9f5;color:#252720;font:15px/1.45 Manrope,sans-serif}
+      #cup-credentials::backdrop{background:#191c1866;backdrop-filter:blur(5px)}
+      #cup-credentials form{display:grid;gap:14px;margin:0}
+      #cup-credentials h2{font-size:22px;font-weight:600;margin:0}
+      #cup-credentials label{display:grid;gap:5px;font-size:14px}
+      #cup-credentials input{box-sizing:border-box;min-width:0;width:100%;font:inherit;font-size:16px;background:white;color:#252720;border:1px solid #dbdbd4;border-radius:12px;padding:12px}
+      #cup-credentials button{padding:13px;border:0;border-radius:14px;font:inherit;color:inherit;background:#eaeae5}
+      #cup-credentials button[type=submit]{background:#292b27;color:white}
+      #cup-credentials [hidden],#cup-credentials output:empty{display:none}
+      #cup-credentials small{color:#595b55}
+      #cup-credentials output{font-size:14px;color:#833a26}
+    </style><form>
+      <h2 id="cred-title"></h2><small></small>
+      <input type="text" name="username" autocomplete="username" hidden readonly>
+      <label>Текущий пароль<input name="current" autocomplete="current-password" type="password" required></label>
+      <label>Новый логин<input name="alias" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
+      <label>Новый пароль<input name="next" autocomplete="new-password" type="password" required minlength="12" maxlength="128"></label>
+      <label>Повторите новый пароль<input name="repeat" autocomplete="new-password" type="password" required maxlength="128"></label>
+      <output role="alert"></output>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button">Отмена</button><button type="submit">Сохранить</button></div>
+    </form>`
+    document.body.append(box)
+    const form=box.querySelector('form'), inputs=form.elements,notice=box.querySelector('output')
+    let changingPassword=false,saving=false
+    function showChange(pass){
+      changingPassword=pass
+      changes.lastElementChild.textContent=''
+      form.reset()
+      notice.textContent=''
+      inputs.username.value=profile.login
+      box.querySelector('h2').textContent=pass?'Изменить пароль':'Изменить логин'
+      box.querySelector('small').textContent=pass?'От 12 до 128 символов. После смены пароля на других устройствах может потребоваться новый вход.':'От 3 до 32 букв, цифр, дефисов или подчёркиваний. Пароль останется прежним.'
+      for(const input of [inputs.alias,inputs.next,inputs.repeat]){
+        input.disabled=input.parentElement.hidden=input===inputs.alias?pass:!pass
+      }
+      box.showModal()
+      inputs.current.focus()
+    }
+    changes.children[0].onclick=()=>showChange(false)
+    changes.children[1].onclick=()=>showChange(true)
+    box.querySelector('button').onclick=()=>box.close()
+    box.oncancel=e=>{if(saving)e.preventDefault()}
+    box.onclose=()=>form.reset()
+    form.onsubmit=async e=>{
+      e.preventDefault()
+      if(saving)return
+      const login=inputs.alias.value.trim(),current=inputs.current.value,next=inputs.next.value
+      if(!navigator.onLine){notice.textContent='Подключитесь к интернету.';return}
+      if(!changingPassword&&!validLogin(login)){notice.textContent='Проверьте длину и символы логина.';return}
+      if(!changingPassword&&login===profile.login){notice.textContent='Введите другой логин.';return}
+      if(changingPassword&&next.length<12){notice.textContent='Нужно хотя бы 12 символов.';return}
+      if(changingPassword&&next!==inputs.repeat.value){notice.textContent='Новые пароли не совпадают.';return}
+      if(changingPassword&&next===current){notice.textContent='Новый пароль должен отличаться от текущего.';return}
+      saving=true
+      notice.textContent='Проверяем текущий пароль…'
+      const enabled=[...form.querySelectorAll('button,input:enabled')]
+      enabled.forEach(x=>x.disabled=true)
+      let phase='profile'
+      try{
+        await lock(async()=>{
+          const saved=read()
+          if(stopped||saved?.uid!==user.id)throw Error('session')
+          const actual=await api('@/rest/v1/rpc/modo_solo_profile',{},saved.access)
+          phase='verify'
+          const fresh=await api('@/functions/v1/modo-login',{login:actual.login,password:current})
+          let keep=false
+          try{
+            if(fresh.user?.id!==user.id||stopped||read()?.uid!==user.id)throw Error('session')
+            phase='save'
+            notice.textContent='Сохраняем…'
+            if(changingPassword){
+              await api('/user',{password:next,current_password:current},fresh.access_token,'PUT')
+              if(stopped||read()?.uid!==user.id)return
+              persist(fresh,fresh.user)
+              keep=true
+            }else{
+              await api('@/rest/v1/rpc/modo_change_login',{p_login:login},fresh.access_token)
+            }
+            if(stopped||read()?.uid!==user.id)return
+            profile.login=changingPassword?actual.login:login
+            setLogin(profile.login)
+            if(actual.mode==='read')account.append(' · Только чтение')
+            localStorage.setItem(key,JSON.stringify({...read(),soloLogin:profile.login}))
+            box.close()
+            changes.lastElementChild.textContent=changingPassword?'Пароль изменён.':'Логин изменён. При следующем входе используйте новый логин.'
+          }finally{
+            if(!keep&&fresh.access_token)api('/logout?scope=local',{},fresh.access_token).catch(()=>{})
+          }
+        })
+      }catch(err){
+        notice.textContent=err.status===429?'Слишком много попыток. Попробуйте позже.':
+          phase==='verify'&&err.status===401?'Проверьте текущий пароль.':
+          err.status===409?'Этот логин уже занят. Выберите другой.':
+          err.status===422?'Сервер отклонил пароль. Попробуйте другой.':
+          [401,403].includes(err.status)?'Войдите заново и повторите попытку.':
+          'Не удалось подтвердить изменение. Проверьте подключение и обновите страницу.'
+      }finally{
+        saving=false
+        enabled.forEach(x=>x.disabled=false)
+        inputs.current.value=inputs.next.value=inputs.repeat.value=''
+      }
+    }
     if(profile.admin){
       import("./admin.js?v=1").then(({mountAdmin})=>mountAdmin(account,api,read)).catch(()=>{
         account.append(' · Панель недоступна. Обновите страницу.')
