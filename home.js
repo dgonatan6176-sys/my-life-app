@@ -631,8 +631,8 @@
       select.value = item.mode;
       select.onchange = () => {item.mode=select.value;message.textContent='';};
       row.append(gripFor(index,row),label,select);
-      row.dataset.hidden=item.mode==='hide'
-      select.addEventListener('change',()=>row.dataset.hidden=select.value==='hide')
+      row.setAttribute('data-hidden',String(item.mode==='hide'))
+      select.addEventListener('change',()=>row.setAttribute('data-hidden',String(select.value==='hide')))
       for (const delta of [-1,1]) {
         const next = index + delta;
         const arrow = el('button','',delta < 0 ? '↑' : '↓');
@@ -677,7 +677,7 @@
   function overview(section,items,today){
     const b=el('button','glass-card overview-tile')
     b.type='button'
-    b.dataset.module=section.name
+    b.setAttribute('data-module',section.name)
     b.onclick=()=>visit(section.name)
     let value,note
     switch(section.name){
@@ -710,7 +710,7 @@
     }
     const caption=el('span','module-caption')
     caption.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[section.name]+'"/></svg>'
-    caption.append(section.title)
+    caption.append(el('span','',section.title))
     b.append(caption,el('strong','',String(value)),el('small','',note))
     if(b.title)b.append(el('span','tile-next',b.title))
     return b
