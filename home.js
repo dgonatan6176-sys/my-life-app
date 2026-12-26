@@ -520,6 +520,7 @@
       if(window.ModoGrowth)list.splice(4,0,{name:'training',title:'Тренировки',note:m=>noteCard('growth','Тренировки',m),build:(r,t)=>workoutCard(r.items,t)})
     }
     // Inline creation is a fallback for layouts without the bottom bar.
+    if(window.ModoSolo)list.unshift({name:'day',title:'Неделя и дела',note:()=>board})
     return document.querySelector('.tabbar-inner')?.parentElement ? list.filter(x=>x.name!=='quick') : list;
   }
 
@@ -527,9 +528,9 @@
   const layoutKey = 'home.layout.v1';
   const storage = window.ModoData.adapters?.localStorage();
   const tiles=['planner','habits','finance','plants'];
-  const modes = {overview:'Сводка',full:'Обычно', small:'Компактно', hide:'Скрыть'};
+  const modes = {overview:'Сводка',full:'Подробно', small:'Компактно', hide:'Скрыть'};
   function defaults() {
-    const order=['quick',...tiles,'agenda','training']
+    const order=['day','quick',...tiles,'agenda','training']
     return sectionList().map(({name,title}) => ({name,title,mode:tiles.includes(name)?'overview':'full'})).sort((a,b)=>order.indexOf(a.name)-order.indexOf(b.name));
   }
   function readLayout() {
@@ -547,6 +548,7 @@
     } catch { return defaults(); }
     if(remaining.has('quick')){ordered.unshift(remaining.get('quick'));remaining.delete('quick')}
     if(remaining.has('agenda')){ordered.splice(1,0,remaining.get('agenda'));remaining.delete('agenda')}
+    if(remaining.has('day')){ordered.unshift(remaining.get('day'));remaining.delete('day')}
     return ordered.concat([...remaining.values()]);
   }
   const dock=document.querySelector('.tabbar-inner')
@@ -584,6 +586,39 @@
   const rows = document.getElementById('home-layout');
   const message = document.getElementById('home-feedback');
   let draft;
+  function moveModule(from,to){
+    if(from===to)return
+    draft.splice(to,0,draft.splice(from,1)[0])
+    paintEditor()
+    rows.children[to].scrollIntoView({block:'nearest'})
+  }
+  function gripFor(index,row){
+    const grip=el('span','module-grip','⠿')
+    grip.setAttribute('aria-hidden','true')
+    grip.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return
+      grip.setPointerCapture(e.pointerId)
+      let target=index
+      row.classList.add('moving')
+      function clear(){rows.children[target].classList.remove('before','after')}
+      grip.onpointermove=p=>{
+        const box=rows.getBoundingClientRect()
+        if(p.clientY<box.top+36)rows.scrollTop-=14
+        if(p.clientY>box.bottom-36)rows.scrollTop+=14
+        clear()
+        target=[...rows.children].findIndex(child=>child.getBoundingClientRect().bottom>p.clientY)
+        if(target<0)target=draft.length-1
+        if(target!==index)rows.children[target].classList.add(target<index?'before':'after')
+      }
+      grip.onlostpointercapture=()=>{
+        clear()
+        row.classList.remove('moving')
+        grip.onpointermove=grip.onpointerup=null
+      }
+      grip.onpointerup=()=>moveModule(index,target)
+    }
+    return grip
+  }
   function paintEditor() {
     rows.replaceChildren();
     message.textContent = '';
@@ -592,10 +627,12 @@
       const label = el('label','',item.title);
       const select = el('select','field field-select');
       select.id = label.htmlFor = 'size-' + item.name;
-      for (const [value,name] of Object.entries(modes)) if(value!=="overview"||tiles.includes(item.name)) select.add(new Option(name,value));
+      for (const [value,name] of Object.entries(modes)) if((value!=='overview'||tiles.includes(item.name))&&(item.name!=='day'||value!=='small')) select.add(new Option(name,value));
       select.value = item.mode;
       select.onchange = () => {item.mode=select.value;message.textContent='';};
-      row.append(label,select);
+      row.append(gripFor(index,row),label,select);
+      row.dataset.hidden=item.mode==='hide'
+      select.addEventListener('change',()=>row.dataset.hidden=select.value==='hide')
       for (const delta of [-1,1]) {
         const next = index + delta;
         const arrow = el('button','',delta < 0 ? '↑' : '↓');
@@ -603,8 +640,7 @@
         arrow.disabled = !draft[next];
         arrow.setAttribute('aria-label',item.title + (delta < 0 ? ' выше' : ' ниже'));
         arrow.onclick = () => {
-          [draft[next],draft[index]] = [item,draft[next]];
-          paintEditor();
+          moveModule(index,next);
           const buttons = rows.children[next].querySelectorAll('button');
           const target = buttons[delta < 0 ? 0 : 1];
           (target.disabled ? rows.children[next].querySelector('select') : target).focus();
@@ -618,6 +654,7 @@
     draft = layout.map(item => ({...item}));
     paintEditor();
     editor.showModal();
+    rows.scrollTop=0;
   };
   document.getElementById('home-default').onclick = () => { draft=defaults(); paintEditor(); };
   document.getElementById('home-cancel').onclick = () => editor.close();
@@ -640,6 +677,7 @@
   function overview(section,items,today){
     const b=el('button','glass-card overview-tile')
     b.type='button'
+    b.dataset.module=section.name
     b.onclick=()=>visit(section.name)
     let value,note
     switch(section.name){
@@ -664,7 +702,16 @@
       case 'plants':value=items.length;note='В коллекции';break
       default:throw Error('unknown tile')
     }
-    b.append(el('span','',section.title),el('strong','',String(value)),el('small','',note))
+    const paths={
+      planner:'M4 6l2 2 4-5M4 16l2 2 4-5M13 6h7M13 16h7',
+      habits:'M20 12a8 8 0 1 1-8-8M9 11l3 3 9-10',
+      finance:'M4 6h15v14H4zM4 6l12-3v3M20 11h-6v4h6z',
+      plants:'M12 21v-8C4 13 4 5 4 5s8 0 8 8c0-9 9-10 9-10s0 10-9 10'
+    }
+    const caption=el('span','module-caption')
+    caption.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[section.name]+'"/></svg>'
+    caption.append(section.title)
+    b.append(caption,el('strong','',String(value)),el('small','',note))
     if(b.title)b.append(el('span','tile-next',b.title))
     return b
   }
@@ -793,7 +840,7 @@
       if([calendar,planner,plants].some(x=>!['ok','absent'].includes(x.status)))throw Error('incomplete')
       return {status:'ok',data:{calendar:calendar.items,planner:planner.items||[],plants:plants.items||[],series:window.ModoFinance?.calendarSeries?.()||[]}}
     }
-    if(window.ModoSolo&&board)paintDay(today,read,id)
+    if(window.ModoSolo&&board&&sections.some(s=>s.name==='day'))paintDay(today,read,id)
     const summary=document.getElementById('home-progress')
     if(summary)summary.hidden=true
     if(summary&&(window.ModoSolo||!sections.some(s=>s.name==='planner'&&s.mode==='overview'))&&window.ModoCalendar?.home){
@@ -810,6 +857,7 @@
     titleEl.textContent = window.ModoSolo?'Сегодня':greeting(now.getHours());
 
     sections.forEach(function (section, index) {
+      if(section.name==='day')return
       sectionData(section.name).catch(()=>({status:"read-error"})).then(function (result) {
         if (id !== renderId) {
           return;

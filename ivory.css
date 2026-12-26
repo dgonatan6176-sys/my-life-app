@@ -895,3 +895,34 @@ body.menu-open{overflow:hidden}
 
 #sheet-panel .bot-tools details>summary{justify-content:flex-start;gap:10px}
 #sheet-panel .bot-tools details>summary::after{margin-left:auto}
+
+/* Personal dashboard */
+#screen-home #home-adjust{background:var(--surface-hi);border:var(--edge);border-radius:16px;box-shadow:none}
+#home-cards #dayboard{min-width:0}
+#dayboard .solo-week{background:var(--surface-hi);padding:7px;border-radius:23px;margin:0;border:var(--edge)}
+#dayboard .solo-focus{margin-top:12px;background:linear-gradient(120deg,var(--surface-hi) 45%,var(--herb-bg));border-radius:23px}
+@media(min-width:800px){#home-cards #dayboard{gap:16px;align-items:stretch}#dayboard .solo-focus{margin:0}#dayboard .solo-week{align-items:center}}
+#screen-home #home-cards .overview-tile{box-shadow:none;border:var(--edge);border-radius:22px;background:linear-gradient(150deg,var(--surface-hi) 50%,color-mix(in srgb,var(--tone,var(--herb-bg)) 68%,var(--surface-hi)));gap:5px}
+#home-cards [data-module=finance],#home-cards [data-module=planner]{--tone:var(--clay-bg)}
+#home-cards .module-caption{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;font-weight:550}
+.module-caption svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#home-cards .overview-tile strong{margin-top:auto;padding-top:14px;font-variant-numeric:tabular-nums}
+#home-cards .overview-tile:before{top:13px}
+@media(max-width:410px){#screen-home #home-cards .overview-tile{padding:13px}#home-cards .module-caption{font-size:13px;gap:4px}#home-cards .overview-tile:before{display:none}}
+#home-editor[open]{display:flex;flex-direction:column;width:min(490px,95vw);padding:18px;overflow:hidden;box-sizing:border-box;max-height:92dvh}
+#home-editor #layout-title{font-size:23px;letter-spacing:-.04em;font-weight:550}
+#home-editor .card-text{font-size:14px;line-height:1.45}
+#home-layout{overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;padding:3px}
+#home-layout .layout-row{grid-template-columns:36px minmax(0,1fr) 42px 42px;gap:2px;position:relative;background:var(--surface-hi);border:var(--edge);border-radius:19px;padding:9px 8px 8px 2px;margin-bottom:8px}
+#home-layout label{grid-column:2/-1;padding-left:6px;font-size:15px}
+#home-layout .field{grid-column:2;padding:0 18px 0 6px;height:42px;font-size:14px;box-shadow:none;background-color:transparent;border:none;color:var(--text-secondary)}
+#home-layout button{border-radius:13px;background:var(--muted-panel);height:42px;width:40px;color:var(--text)}
+#home-layout [data-hidden=true] label{color:var(--text-secondary);text-decoration:line-through}
+.module-grip{grid-row:1/3;cursor:grab;touch-action:none;user-select:none;align-self:stretch;display:grid;place-items:center;font-size:24px;color:var(--text-secondary)}
+#home-layout .moving{background:var(--herb-bg)}
+#home-layout .before{box-shadow:0 -3px var(--sage)}
+#home-layout .after{box-shadow:0 3px var(--sage)}
+#home-editor #home-default{flex:none;color:var(--text-secondary);font-size:14px}
+#home-editor .sheet-actions{display:grid;grid-template-columns:1fr 1.35fr;margin:0;flex:none}
+#home-feedback:empty{display:none}
+@media(max-height:500px){#home-editor[open]{padding:9px;max-height:98dvh}#home-editor .card-text{display:none}}
