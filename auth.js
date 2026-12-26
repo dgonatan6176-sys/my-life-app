@@ -228,6 +228,11 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       if(!login)document.querySelector('#solo-intro').hidden=false
     }
     setLogin(profile.login)
+    if(profile.admin){
+      import("./admin.js?v=1").then(({mountAdmin})=>mountAdmin(account,api,read)).catch(()=>{
+        account.append(' · Панель недоступна. Обновите страницу.')
+      })
+    }else if(profile.mode==='read')account.append(' · Только чтение')
     document.getElementById('solo-intro').onclick=()=>{
       document.querySelector('.tab[data-tab=settings]').click()
       document.getElementById('account-group').open=true
@@ -269,6 +274,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
       const session=read();
       if(stopped||session?.uid!==user.id||!session.access)throw Error('session');
       const headers={apikey,Authorization:'Bearer '+session.access,'Content-Type':'application/json'};
+      if(profile.mode==='read'&&!['read','seat'].includes(action))throw Error('forbidden')
       if(action==='write'&&body.p_shared)throw Error('forbidden')
       if(action==='read')headers.Prefer='count=exact';
       const res=await fetch(endpoint.replace('/auth/v1','/rest/v1/rpc/modo_'+kind+'_')+action,{
