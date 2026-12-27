@@ -1,7 +1,7 @@
 (async function () {
   'use strict';
   const authURL=document.currentScript?.src;
-  const modules=["dal.js?v=4","personal.js?v=3","connections.js?v=4","app.js?v=3","habits.js?v=9","planner.js?v=15","finance.js?v=18","plant-art.js?v=1","plants.js?v=8","settings.js?v=24","menu.js?v=5","analytics.js?v=3","home.js?v=23"];
+  const modules=["dal.js?v=4","personal.js?v=3","connections.js?v=4","app.js?v=4","habits.js?v=9","planner.js?v=15","finance.js?v=18","plant-art.js?v=1","plants.js?v=8","settings.js?v=24","menu.js?v=5","analytics.js?v=3","home.js?v=23"];
   const root=document.querySelector('#login').attachShadow({mode:'open'});
   root.innerHTML=`<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :host{font:400 16px Manrope,sans-serif;color:var(--text);background:var(--bg);line-height:normal;margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;padding:max(30px,env(safe-area-inset-top)) 7vw max(22px,env(safe-area-inset-bottom))}
@@ -27,7 +27,7 @@ button:focus-visible{outline:2px solid var(--accent)}
 footer,p{text-align:center;font-size:14px;color:var(--text-secondary);line-height:1.55}
 footer{font-size:13px}p{margin:14px 0 0}p:empty,[hidden]{display:none!important}
 @media(max-height:690px){main{padding:22px 0 12px}.mark{width:58px;height:58px;margin-bottom:12px}h1{margin-bottom:18px;font-size:26px}label{margin-top:14px}#submit{margin-top:22px}}
-input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;border-radius:14px;height:52px}.mark{box-shadow:none;border:1px solid var(--line);border-radius:24px}#submit{background:var(--text);color:var(--bg);border-radius:15px;box-shadow:none}#submit{background:var(--sage);color:var(--ink-on-sage)}input:focus{outline:2px solid var(--clay)}</style><header>Cup</header><main>
+input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;border-radius:14px;height:52px}.mark{box-shadow:none;border:1px solid var(--line);border-radius:24px}#submit{background:var(--text);color:var(--bg);border-radius:15px;box-shadow:none}#submit{background:var(--sage);color:var(--ink-on-sage)}input:focus{outline:2px solid var(--clay)}@media(prefers-reduced-motion:no-preference){@keyframes auth-in{from{opacity:0;translate:0 10px}}main{animation:auth-in .32s ease-out}button{transition:scale .15s}button:active{scale:.97}#msg:not(:empty){animation:auth-in .18s ease-out}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}</style><header>Cup</header><main>
 <div class="mark"><img src="icon-192.png?cup=mosaic1" width="78" height="78" style="border-radius:22px" alt=""></div>
 <h1 id="title">Вход в Cup</h1>
 <form novalidate autocomplete="off">

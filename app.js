@@ -26,9 +26,21 @@
 
     screens.forEach(function (screen) {
       var isTarget = screen.getAttribute('data-screen') === name;
+      var entering = isTarget && screen.hidden;
       screen.hidden = !isTarget;
       if (isTarget) {
         screen.scrollTop = 0;
+        if ((entering || !screen.dataset.visited) && window.matchMedia && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          screen.dataset.visited = '1';
+          window.requestAnimationFrame(function () {
+            if (screen.hidden || !screen.animate) return;
+            var items = screen.querySelectorAll('#dayboard > *, #home-cards > *, #plants-list > *, #habits-list > *, #tasks-list > *, #fin-list > *, .pref');
+            Array.from(items).slice(0, 7).forEach(function (item, index) {
+              item.animate([{opacity:0,translate:'0 10px'}, {opacity:1,translate:'0 0'}],
+                {duration:240,delay:24*index,easing:'cubic-bezier(.2,.76,.22,1)',fill:'backwards'});
+            });
+          });
+        }
       }
     });
 
