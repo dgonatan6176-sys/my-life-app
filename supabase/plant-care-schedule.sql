@@ -56,7 +56,8 @@ begin
  if t.body ? 'careSchedule' then
   if jsonb_typeof(t.body->'careSchedule') <> 'array' or jsonb_array_length(t.body->'careSchedule')>12 then raise exception 'invalid';end if;
   for notice in select value from jsonb_array_elements(t.body->'careSchedule') loop
-    if jsonb_typeof(notice)<>'object' or notice-array['date','label','days']<>'{}'::jsonb
+    if jsonb_typeof(notice)<>'object' or notice-array['date','label','days','kind']<>'{}'::jsonb
+      or (notice ? 'kind' and (jsonb_typeof(notice->'kind')<>'string' or notice->>'kind' not in ('water','feed','other')))
       or jsonb_typeof(notice->'date') is distinct from 'string' or (notice->>'date') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
       or jsonb_typeof(notice->'label') is distinct from 'string' or length(notice->>'label')>120
       or jsonb_typeof(notice->'days') is distinct from 'number' or (notice->>'days') !~ '^[0-9]{1,3}$'

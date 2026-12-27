@@ -679,3 +679,7 @@ button.pc-day.is-selected {
  @keyframes sprout-pop{0%{scale:.85}60%{scale:1.08}}
  @keyframes sprout-done{35%{scale:1.04}to{scale:.88;opacity:0;translate:0 -16px}}
 }
+.sprout-plan .sprout-types{grid-template-columns:1fr 1.55fr 1fr}
+.sprout-plan .sprout-types button{padding-inline:3px;min-width:0}
+.sprout-plan .sprout-done:disabled:not(.sprout-complete *){background:transparent;color:var(--text-secondary);border-color:transparent;cursor:default;white-space:nowrap;pointer-events:none}
+.sprout-plan .sprout-complete .sprout-done{background:var(--sage);color:var(--bg)}

@@ -773,6 +773,37 @@
 
   /* ---------- Карточка растения ---------- */
 
+  const careNames={water:'Полив',feed:'Подкормка',other:'Другое'};
+  function careType(item){
+    if(item.kind)return item.kind;
+    const label=(item.label||'').trim().toLowerCase();
+    if(/^(не |отмен|пропус)/.test(label))return 'other';
+    if(/(^|[^а-яё])(удобр|подкорм|подкармл|внести подкорм)/.test(label))return 'feed';
+    if(/(^|[^а-яё])(полив|полить|полей|поливай)/.test(label))return 'water';
+    return 'other';
+  }
+  function finishNotice(plant,items,index,day){
+    const item=items[index];
+    if(!item||item.date>day)return null;
+    const kind=careType(item);
+    const updated={...plant};
+    const list=items.filter((_,i)=>i!==index);
+    const next=item.days?afterDays(day,item.days):'';
+    if(next)list.push({...item,date:next,kind});
+    let message='Выполнено';
+    if(kind==='feed'||kind==='water'){
+      const key=kind==='feed'?'feedings':'waterings';
+      if(plant[key].some(r=>r.date===day)){
+        message=careNames[kind]+' уже в журнале';
+      }else{
+        const rec={id:uid(),date:day,createdAt:Date.now(),note:item.label||careNames[kind]};
+        if(kind==='feed')rec.fertilizer='';
+        updated[key]=[...plant[key],rec];
+        message=kind==='feed'?'Подкормка записана':'Полив записан';
+      }
+    }
+    return {updated:applySchedule(updated,list),message,next};
+  }
   function notices(plant){
     return plant?.careSchedule ?? (plant?.reminder?[{date:plant.reminder,label:plant.reminderText||'',days:0}]:[]);
   }
@@ -810,6 +841,20 @@
       const remove=makeButton('×','sprout-remove',()=>{card.remove();add.hidden=false});
       remove.setAttribute('aria-label','Удалить напоминание');
       bar.append(label,remove);
+      const types=el('div','sprout-pills sprout-types');
+      types.setAttribute('role','group');types.setAttribute('aria-label','Тип ухода');
+      const hint=el('small','');
+      let chosen=item.kind;
+      function updateType(){
+        const kind=chosen||careType({label:label.value});
+        for(const b of types.children)b.setAttribute('aria-pressed',String(b.dataset.kind===kind));
+        hint.textContent=kind==='other'?'Без записи в журнале':'«Готово» добавит в журнал: '+careNames[kind].toLowerCase();
+      }
+      for(const [kind,title] of Object.entries(careNames)){
+        const b=makeButton(title,'',()=>{chosen=kind;updateType()});
+        b.dataset.kind=kind;types.append(b);
+      }
+      label.oninput=updateType;updateType();
       custom.append('Раз в ',days,' дн.');
       let repeat=!!item.days;
       function update(){
@@ -823,8 +868,8 @@
         b.dataset.n=n;presets.append(b);
       }
       days.oninput=date.oninput=update;
-      card.append(bar,el('small','','Ближайшая дата'),date,presets,custom,preview);
-      card.read=()=>({date:date.value,label:text(label.value,120)||'Уход',days:repeat?+days.value:0});
+      card.append(bar,types,hint,el('small','','Ближайшая дата'),date,presets,custom,preview);
+      card.read=()=>({date:date.value,kind:chosen||careType({label:label.value}),label:text(label.value,120)||(chosen&&chosen!=='other'?careNames[chosen]:'Уход'),days:repeat?+days.value:0});
       cards.append(card);update();add.hidden=cards.children.length>=12;
       if(focus){label.focus();card.scrollIntoView({block:'nearest'})}
     }
@@ -870,21 +915,30 @@
         const due=item.date<=today;
         row.classList.toggle('sprout-due',due);
         info.append(el('strong','',item.label||'Уход'),el('span','',(item.date===today?'Сегодня':item.date<today?'Просрочено · '+shortDate(item.date):shortDate(item.date))+' · '+cadence(item.days)));
+        const kind=careType(item);
+        if(kind!=='other'&&item.label!==careNames[kind])info.append(el('small','',careNames[kind]+' · в журнал'));
         const done=makeButton('Готово','sprout-done',async()=>{
-          if(saving||done.disabled)return;
+          if(saving||done.disabled||!row.isConnected)return;
+          const result=finishNotice(plant,items,i,todayKey());
+          if(!result)return;
           done.disabled=true;
-          const list=items.filter((_,index)=>index!==i);
-          const next=item.days?afterDays(todayKey(),item.days):'';
-          if(next)list.push({...item,date:next});
-          if(!await persist(applySchedule({...plant},list))){done.disabled=false;toast(failText());return}
-          done.textContent='✓';row.classList.add('sprout-complete');
+          const {updated,message,next}=result;
+          if(!await persist(updated)){done.disabled=false;toast(failText());return}
+          section.inert=true;done.textContent='✓';row.classList.add('sprout-complete');
           render();
           if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,350));
           if(row.isConnected&&!sheetEl.hidden)refresh();
-          toast(next?'Следующий уход · '+longDate(next):'Выполнено');
+          toast(message+(next?' · Далее '+shortDate(next):''));
         });
+        if(!due){
+          done.disabled=true;
+          done.textContent='С '+shortDate(item.date);
+          done.setAttribute('aria-label','Можно отметить с '+longDate(item.date));
+        }
         row.append(info,done);section.append(row);
       });
+      section.dataset.day=today;
+      section.oncareday=()=>{if(section.dataset.day!==todayKey()&&!saving&&!sheetEl.hidden)refresh()};
       detail.append(section);
     }
     if (plant.notes) {
@@ -1351,6 +1405,7 @@
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) {
+      panelEl.querySelector('.sprout-plan')?.oncareday?.();
       refreshFromStorage();
     }
   });
@@ -1362,6 +1417,7 @@
     setInterval(function(){
       if(document.hidden||reminderDay===todayKey())return;
       reminderDay=todayKey();
+      panelEl.querySelector('.sprout-plan')?.oncareday?.();
       refreshFromStorage();
       window.dispatchEvent(new Event('modo-plants-day'));
     },60000);
