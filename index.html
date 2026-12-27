@@ -24,7 +24,39 @@
     /* Keep the entire form above the fixed body::before background. */
     #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
   </style>
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://hscwplbmrqislqushlhg.supabase.co wss://hscwplbmrqislqushlhg.supabase.co"><style>body::after{content:'TEST';position:fixed;right:5px;top:2px;z-index:999999;pointer-events:none;font:10px Manrope;color:#835232;background:#ffefcf;padding:1px 5px;border-radius:6px}</style></head>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://hscwplbmrqislqushlhg.supabase.co wss://hscwplbmrqislqushlhg.supabase.co"><style>body::after{content:'TEST';position:fixed;right:5px;top:2px;z-index:999999;pointer-events:none;font:10px Manrope;color:#835232;background:#ffefcf;padding:1px 5px;border-radius:6px}</style><style>
+#screen-finance :is(.series-fold,#fin-plans,#fin-plan-status){display:none!important}
+#alloc,#af-history{padding:18px;margin:14px 0;border-radius:24px;background:var(--surface-hi);border:var(--edge);box-shadow:none}
+#alloc h2,#af-history summary{font:550 18px Manrope,sans-serif;letter-spacing:-.04em;margin:0}
+#af-history summary{cursor:pointer;padding:3px}
+#af-history[open] summary{margin-bottom:15px}
+#alloc :is(button,input,select){font:inherit;color:inherit;background:none;border:0;min-width:0;padding:0}
+#alloc button,#alloc select{cursor:pointer;min-height:42px}
+#alloc :is(.af-top,.af-date,.af-key,.af-key span,.af-row,form,button){display:flex;align-items:center;justify-content:space-between;gap:6px}
+#alloc button{justify-content:center;flex:none;min-width:32px}
+#alloc .af-top{margin:16px 0 12px;flex-wrap:wrap;font:550 14px Manrope,sans-serif}
+#alloc select,#alloc .af-date,#alloc form{background:var(--muted-panel);border-radius:15px}
+#alloc select{padding:0 9px;flex:1}
+#alloc .af-date{flex:1.45;white-space:nowrap}
+#alloc .af-date button{font-size:23px}
+#alloc .af-meter{height:5px;background:var(--line);border-radius:9px;overflow:hidden}
+#alloc .af-meter i{display:block;height:100%;background:#83b695;transition:width .4s}
+#alloc .af-key,#alloc small{font-size:12px;color:var(--text-secondary);line-height:1.5}
+#alloc .af-key{flex-wrap:wrap;margin:12px 0}
+#alloc i:not(.af-meter i){display:block;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--text-secondary);box-sizing:border-box}
+#alloc .af-key span i{width:11px;height:11px}
+#alloc i[data-s="1"]{background:#f6db88;border-color:#d6b65d}
+#alloc i[data-s="2"]{background:#90c6a1;border-color:#6fa783;color:#183727;text-align:center;font:600 13px/18px Manrope}
+#alloc .af-row{border-top:1px solid var(--line);padding:4px 0}
+#alloc .af-row .af-label{flex:1;text-align:left;justify-content:flex-start;overflow-wrap:anywhere;font-size:15px}
+#alloc .af-row[data-s="2"] .af-label{text-decoration:line-through;color:var(--text-secondary)}
+#alloc .af-edit{color:var(--text-secondary);font-size:18px}
+#alloc form{padding:5px 6px 5px 12px;margin:10px 0}
+#alloc input{flex:1;width:0;font-size:16px}
+#alloc form button{background:var(--text);color:var(--bg);width:42px;border-radius:13px;font-size:22px}
+#alloc small{display:block}#alloc small:empty{display:none}
+@media(prefers-reduced-motion:no-preference){#alloc .af-row{animation:mt-rise .32s backwards}#alloc button i{animation:mt-confirm .38s}#af-history[open] #fin-list{animation:mt-rise .3s}}
+</style></head>
 <body>
   <div id="login"></div>
   <template id="private-app">
@@ -137,10 +169,20 @@
         <div class="glass-card fin-summary" id="fin-summary"></div>
         <div class="card-text" id="fin-plan-status" role="status"></div>
         <div id="fin-plans" hidden></div>
-        <div class="glass-card fin-chart" id="fin-chart"></div>
-        <h2 class="section-title">Все месяцы · операции</h2>
+        <section id="alloc" class="glass-card" aria-labelledby="alloc-title">
+ <h2 id="alloc-title">Распределение финансов</h2>
+ <div class="af-top"><select aria-label="Вид дохода"><option value="advance">Аванс</option><option value="salary">Зарплата</option><option value="other">Другое</option></select>
+ <div class="af-date"><button aria-label="Месяц назад">‹</button><span></span><button aria-label="Месяц вперёд">›</button></div></div>
+ <div class="af-meter"><i></i></div>
+ <div class="af-key"><span><i></i>Цель</span><span><i data-s="1"></i>Отложено</span><span><i data-s="2"></i>Оплачено</span></div>
+ <div class="af-list"></div>
+ <form><input aria-label="Новая строка" placeholder="На что распределить деньги?" maxlength="500" required autocomplete="off"><button aria-label="Добавить строку">＋</button></form>
+ <small role="status"></small><small>Нажми на круг для смены статуса, на текст — для правки. Список хранится на этом устройстве.</small>
+</section>
+<div class="glass-card fin-chart" id="fin-chart"></div>
+        <details id="af-history"><summary>Все операции</summary>
         <div class="segment" id="fin-filter" role="group" aria-label="Фильтр операций"></div>
-        <div class="habit-list" id="fin-list"></div>
+        <div class="habit-list" id="fin-list"></div></details>
 
       </section>
 
@@ -372,6 +414,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=45"></script>
+  <script src="auth.js?v=46"></script>
 </body>
 </html>
