@@ -9,6 +9,44 @@
   });
   var screens = Array.prototype.slice.call(document.querySelectorAll('.screen'));
 
+  function reveal(screen) {
+    if (!screen.animate) return;
+    const start = performance.now();
+    const seen = new WeakSet();
+    const selector = '#dayboard > *, #home-cards > :not(#dayboard), #plants-list > *, #habits-list > *, #tasks-list > *, #fin-list > *, .pref, #cal-content > *, #lib-content > *, #grow-content > *, #fin-summary, #fin-chart, .screen-header + div:not(#home-cards)';
+    function paint() {
+      if (screen.hidden) return;
+      const nodes = Array.from(screen.querySelectorAll(selector)).filter(el=>!el.hidden && !el.parentElement.closest(selector)).slice(0,9);
+      nodes.forEach((el,i)=>{
+        if(seen.has(el))return;
+        seen.add(el);
+        const elapsed=performance.now()-start;
+        if(elapsed>570+i*68)return;
+        const fx=el.animate([
+          {opacity:0,translate:'0 46px',scale:.91},
+          {opacity:1,translate:'0 -4px',scale:1.012,offset:.72},
+          {opacity:1,translate:'0 0',scale:1}
+        ],{duration:580,delay:60+i*68,easing:'cubic-bezier(.22,.75,.31,1)',fill:'backwards'});
+        fx.currentTime=elapsed;
+      });
+    }
+    const observer=new MutationObserver(paint);
+    observer.observe(screen,{subtree:true,childList:true});
+    setTimeout(()=>observer.disconnect(),920);
+    requestAnimationFrame(paint);
+  }
+  document.addEventListener('pointerdown',function(e){
+    if(!e.isPrimary || e.button!==0 || !window.matchMedia || !matchMedia('(prefers-reduced-motion:no-preference)').matches)return;
+    const button=e.target.closest('button:enabled,summary,[role=button]');
+    if(!button || !button.animate || button.closest('dialog'))return;
+    const ring=document.createElement('i');
+    ring.setAttribute('aria-hidden','true');
+    ring.style.cssText='position:fixed;z-index:2147483646;pointer-events:none;width:52px;height:52px;border-radius:50%;border:2px solid currentColor;background:color-mix(in srgb,currentColor 12%,transparent);left:'+(e.clientX-26)+'px;top:'+(e.clientY-26)+'px';
+    document.body.appendChild(ring);
+    const fx=ring.animate([{scale:.22,opacity:.48},{scale:1.7,opacity:0}],{duration:480,easing:'ease-out'});
+    fx.onfinish=fx.oncancel=()=>ring.remove();
+  },{passive:true,capture:true});
+
   // Показывает экран с указанным именем и подсвечивает нужную вкладку
   function showScreen(name) {
     var index = -1;
@@ -32,14 +70,7 @@
         screen.scrollTop = 0;
         if ((entering || !screen.dataset.visited) && window.matchMedia && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
           screen.dataset.visited = '1';
-          window.requestAnimationFrame(function () {
-            if (screen.hidden || !screen.animate) return;
-            var items = screen.querySelectorAll('#dayboard > *, #home-cards > *, #plants-list > *, #habits-list > *, #tasks-list > *, #fin-list > *, .pref');
-            Array.from(items).slice(0, 7).forEach(function (item, index) {
-              item.animate([{opacity:0,translate:'0 10px'}, {opacity:1,translate:'0 0'}],
-                {duration:240,delay:24*index,easing:'cubic-bezier(.2,.76,.22,1)',fill:'backwards'});
-            });
-          });
+          reveal(screen);
         }
       }
     });
