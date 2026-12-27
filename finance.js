@@ -593,18 +593,20 @@
   var chosenMonth = null;
   function setupAllocation(){
     const box=document.getElementById('alloc'),find=q=>box.querySelector(q);
+    if(!box?.querySelector||!find('form'))return ()=>{};
+    const storage=window.ModoData.adapters.localStorage();
     const source=find('select'),list=find('.af-list'),form=find('form'),input=find('input'),notice=find('small');
     const names=['Цель','Отложено','Оплачено'];
     let month='',rows=[],raw=null,loaded='',lastPeriod='';
-    const key=()=>['modo.allocation',window.ModoAccount,month,source.value].join('.');
+    const key=()=>['allocation',month,source.value].join('.');
     function button(label,title,fn,cls=''){
       const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.setAttribute('aria-label',title);b.onclick=fn;return b;
     }
     function commit(next,redraw=true){
       try{
-        if(loaded!==key()||localStorage.getItem(loaded)!==raw){load();notice.textContent='Список изменился. Проверь его и повтори действие.';return false}
+        if(loaded!==key()||storage.get(loaded)!==raw){load();notice.textContent='Список изменился. Проверь его и повтори действие.';return false}
         const value=JSON.stringify(next);
-        localStorage.setItem(loaded,value);raw=value;rows=next;notice.textContent='';if(redraw)paint();else find('.af-meter i').style.width=(100*rows.filter(x=>x.state===2).length/rows.length)+'%';return true;
+        storage.set(loaded,value);raw=value;rows=next;notice.textContent='';if(redraw)paint();else find('.af-meter i').style.width=(100*rows.filter(x=>x.state===2).length/rows.length)+'%';return true;
       }catch{notice.textContent='Не удалось сохранить. Проверь свободное место.';return false}
     }
     function paint(){
@@ -642,7 +644,7 @@
       const d=new Date(month+'-01T12:00:00');
       find('.af-date span').textContent=d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(/\s*г\.$/,'');
       loaded=key();notice.textContent='';input.value='';
-      try{raw=localStorage.getItem(loaded);rows=JSON.parse(raw||'[]');paint()}
+      try{raw=storage.get(loaded);rows=JSON.parse(raw||'[]');paint()}
       catch{loaded='';list.replaceChildren();notice.textContent='Не удалось открыть список.'}
     }
     source.onchange=load;
@@ -650,7 +652,7 @@
       const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+(i?1:-1));month=dateKey(d).slice(0,7);load()
     });
     form.onsubmit=e=>{e.preventDefault();const value=input.value.trim();if(value&&commit([...rows,{text:value,state:0}])){input.value='';input.focus()}};
-    window.addEventListener('storage',e=>{if(e.key===loaded)load()});
+    window.addEventListener('storage',e=>{if(e.key==='modo.user.'+window.ModoAccount+'.'+loaded)load()});
     return ()=>{const m=dateKey(monthDate()).slice(0,7);if(m!==lastPeriod){month=lastPeriod=m;load()}};
   }
   const syncAllocation=setupAllocation();
