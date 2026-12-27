@@ -673,7 +673,7 @@ body #drawer{background:var(--bg);padding-inline:18px;overflow-y:auto}
 }
 #drawer .drawer-list :is(.drawer-item,.dock-extra) svg{width:21px;height:21px;flex:none;stroke:currentColor;stroke-width:1.6;fill:none}
 #drawer .drawer-list :is(.drawer-item,.dock-extra)::after{content:'›';font:400 22px Manrope,sans-serif;color:var(--text-secondary);margin-left:auto}
-#drawer .drawer-list .drawer-item.is-active{border-color:var(--text-secondary)}
+
 #drawer #drawer-profile{height:62px}
 .create-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
 .create-header h2{margin:0}
@@ -836,8 +836,8 @@ body #drawer[open]{
 #drawer .drawer-list :is(.tab.drawer-item,.dock-extra)::after{display:none;content:none}
 #drawer .drawer-list :is(.tab.drawer-item,.dock-extra) svg{width:25px;height:25px;color:var(--sage)}
 #drawer .drawer-list button:nth-child(even) svg{color:var(--clay)}
-#drawer .drawer-list button:is(.is-active,:focus-visible,:active){background:var(--herb-bg);border-color:var(--sage)}
-#drawer .drawer-list button:nth-child(even):is(.is-active,:focus-visible,:active){background:var(--clay-bg);border-color:var(--clay)}
+
+
 body.menu-open{overflow:hidden}
 @media(min-width:640px){body #drawer[open]{inset:0;margin:auto;border-radius:28px}}
 @media(prefers-reduced-motion:no-preference){body #drawer[open]{animation:cup-enter .2s ease-out}@keyframes cup-enter{from{opacity:0;transform:translateY(24px)}}}
@@ -926,3 +926,70 @@ body.menu-open{overflow:hidden}
 #home-editor .sheet-actions{display:grid;grid-template-columns:1fr 1.35fr;margin:0;flex:none}
 #home-feedback:empty{display:none}
 @media(max-height:500px){#home-editor[open]{padding:9px;max-height:98dvh}#home-editor .card-text{display:none}}
+
+/* Cup — motion */
+@keyframes mt-view{from{opacity:0;translate:32px 0;scale:.98}}
+@keyframes mt-rise{from{opacity:0;translate:0 32px}}
+@keyframes mt-panel{from{opacity:0;translate:0 74px;scale:.89}}
+@keyframes mt-veil{from{opacity:0}}
+@keyframes mt-confirm{0%{scale:.54;rotate:-14deg}55%{scale:1.23;rotate:6deg}100%{scale:1}}
+@keyframes mt-fill{from{scale:0 1}}
+@media (prefers-reduced-motion:no-preference){
+ :root{--mt-out:cubic-bezier(.2,.76,.22,1)}
+ body .screen:not([hidden]){animation:mt-view .42s var(--mt-out) backwards}
+ body .screen:not([hidden])>.screen-header{animation:mt-rise .5s var(--mt-out) backwards}
+ body dialog[open],body #drawer[open],body .sheet-backdrop:not([hidden]) .sheet{animation:mt-panel .5s var(--mt-out) backwards}
+ dialog[open]::backdrop{animation:mt-veil .2s ease-out}
+ #drawer[open] .drawer-list button{animation:mt-rise .43s var(--mt-out) backwards}
+ #drawer[open] .drawer-list button:nth-child(1 of button){animation-delay:70ms}
+ #drawer[open] .drawer-list button:nth-child(2 of button){animation-delay:112ms}
+ #drawer[open] .drawer-list button:nth-child(3 of button){animation-delay:154ms}
+ #drawer[open] .drawer-list button:nth-child(4 of button){animation-delay:196ms}
+ #drawer[open] .drawer-list button:nth-child(5 of button){animation-delay:238ms}
+ #drawer[open] .drawer-list button:nth-child(6 of button){animation-delay:280ms}
+ #drawer[open] .drawer-list button:nth-child(7 of button){animation-delay:322ms}
+ .tabbar .tab.is-active svg,.habit-check.is-done svg,.solo-week button[aria-current="date"] span:first-child{animation:mt-confirm .52s ease-out}
+ .screen .progress-fill,#home-progress:after{transform-origin:left center;animation:mt-fill .86s var(--mt-out) backwards;transition:width .65s var(--mt-out)}
+ .pref[open]>:not(summary),.screen [role=tabpanel]:not([hidden]),#connection-note:not([hidden]){animation:mt-rise .2s var(--mt-out) backwards}
+ body :is(button,summary,[role=button]){transition:scale .16s var(--mt-out),background-color .16s,color .16s,opacity .16s,box-shadow .16s,transform .16s}
+ body :is(button:enabled,summary,[role=button]):active{scale:.91;transition-duration:65ms}
+ body :is(input,textarea,select){transition:border-color .16s,box-shadow .16s,background-color .16s}
+ @media(hover:hover) and (pointer:fine){
+   .home-chevron,.drawer-item svg,.home-action-icon{transition:translate .19s var(--mt-out)}
+   .home-card:hover .home-chevron{translate:8px 0}
+   .drawer-item:hover svg,.home-action:hover .home-action-icon{translate:0 -6px}
+ }
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+@keyframes mt-swing{from{opacity:0;scale:.5;rotate:-22deg}65%{scale:1.12;rotate:5deg}to{opacity:1;scale:1;rotate:0deg}}
+@keyframes mt-shift{from{opacity:0;translate:-38px 0}}
+@media(prefers-reduced-motion:no-preference){
+ #drawer[open] .drawer-list button svg,.screen-header .icon-btn svg,dialog[open] .icon-btn svg{animation:mt-swing .6s .12s backwards}
+ .screen-header h1,dialog[open] h2,.sheet h2{animation:mt-shift .5s .08s var(--mt-out) backwards}
+ .screen :is([aria-pressed=true],[aria-selected=true]) svg,.habit-check.is-done,.screen input[type=checkbox]:checked{animation:mt-confirm .48s ease-out}
+ .screen :is(#cal-views,#grow-tabs,#finance-switch) button:is(.is-active,[aria-selected=true],[aria-pressed=true]){animation:mt-confirm .45s ease-out}
+ .tabbar .tab-indicator{transition:transform .55s cubic-bezier(.2,1.35,.4,1),opacity .3s}
+ dialog[open] form,.sheet-backdrop:not([hidden]) .sheet form{animation:mt-rise .45s .11s backwards}
+ .screen :is(input,textarea):focus{transition:box-shadow .25s;box-shadow:0 0 0 4px color-mix(in srgb,var(--text) 10%,transparent)}
+ @media(hover:hover) and (pointer:fine){
+ .home-card,.drawer-item,.solo-hit{transition:translate .26s,scale .22s,box-shadow .26s}
+ .home-card:hover,.solo-hit:hover{translate:0 -5px;box-shadow:0 10px 22px #35271618}
+ #drawer .drawer-list button:hover:not(:active){scale:1.045}
+ }
+}
+
+/* Identical press feedback for module tabs and shortcuts. */
+body #drawer .drawer-list button:is(.tab.drawer-item,.dock-extra){
+ background:var(--surface-hi);border-color:var(--line);color:var(--text);
+ -webkit-tap-highlight-color:transparent;
+}
+body #drawer .drawer-list button:is(.tab.drawer-item,.dock-extra):active{
+ background:var(--muted-panel);border-color:var(--text-secondary);
+ transition-duration:0s;
+}
+@media(prefers-reduced-motion:no-preference){
+ body #drawer .drawer-list button:is(.tab.drawer-item,.dock-extra):active{scale:.94}
+}
