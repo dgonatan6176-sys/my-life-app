@@ -1,4 +1,4 @@
-import {connect} from './sync.js?v=11'
+import {connect} from './sync.js?v=12'
 const stampText=value=>new Date(value).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})
 function remaining(row,now=Date.now()){
   if(!row.base?.server_now || !row.base.deleted_at || row.base.deleted_at!==row.deleted)

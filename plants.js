@@ -773,6 +773,67 @@
 
   /* ---------- Карточка растения ---------- */
 
+  function notices(plant){
+    return plant?.careSchedule ?? (plant?.reminder?[{date:plant.reminder,label:plant.reminderText||'',days:0}]:[]);
+  }
+  function applySchedule(plant,items){
+    items.sort((a,b)=>a.date.localeCompare(b.date));
+    plant.careSchedule=items;
+    plant.reminder=items[0]?.date||'';
+    plant.reminderText=items[0]?.label||'';
+    return plant;
+  }
+  function afterDays(date,n){
+    const d=new Date(date+'T12:00:00');
+    d.setDate(d.getDate()+n);
+    return dateKey(d);
+  }
+  function cadence(n){
+    const unit=n%100>=11&&n%100<=14?'дней':n%10===1?'день':[2,3,4].includes(n%10)?'дня':'дней';
+    return n===1?'Каждый день':n?'Раз в '+n+' '+unit:'Один раз';
+  }
+  function scheduleEditor(parent,plant){
+    const section=el('section','sprout-plan'),cards=el('div','sprout-stack');
+    const add=makeButton('＋ Напоминание','sprout-add',()=>insert({date:todayKey(),days:10,label:''},true));
+    section.append(el('h3','','Напоминания'),cards,add,el('small','','В приложении и календаре. Повтор отсчитывается от отметки «Готово».'));
+    parent.append(section);
+    function insert(item,focus){
+      const card=el('div','sprout-edit');
+      const label=el('input','field'),date=el('input','field'),days=el('input','field');
+      label.placeholder='Полив, подкормка, пересадка…';label.maxLength=120;label.value=item.label;
+      label.setAttribute('aria-label','О чём напомнить');
+      date.type='date';date.required=true;date.min='1000-01-01';date.max='9998-12-31';date.value=item.date;
+      date.setAttribute('aria-label','Дата напоминания');
+      days.type='number';days.inputMode='numeric';days.min=1;days.max=365;days.step=1;days.required=true;days.value=item.days||10;
+      days.setAttribute('aria-label','Интервал в днях');
+      const bar=el('div','sprout-line'),presets=el('div','sprout-pills'),custom=el('label','sprout-line'),preview=el('small','sprout-preview');
+      const remove=makeButton('×','sprout-remove',()=>{card.remove();add.hidden=false});
+      remove.setAttribute('aria-label','Удалить напоминание');
+      bar.append(label,remove);
+      custom.append('Раз в ',days,' дн.');
+      let repeat=!!item.days;
+      function update(){
+        custom.hidden=!repeat;days.disabled=!repeat;
+        const n=repeat?Number(days.value):0;
+        for(const b of presets.children)b.setAttribute('aria-pressed',String(+b.dataset.n===n&&(!repeat||n>0)));
+        preview.textContent=!date.validity.valid?'Выберите дату':repeat&&!days.validity.valid?'Укажите от 1 до 365 дней':repeat?cadence(n)+' · '+shortDate(date.value)+' → '+shortDate(afterDays(date.value,n)):'Один раз · '+longDate(date.value);
+      }
+      for(const n of [0,3,7,10,14,30]){
+        const b=makeButton(n?n+' дн.':'Один раз','',()=>{repeat=!!n;if(n)days.value=n;update()});
+        b.dataset.n=n;presets.append(b);
+      }
+      days.oninput=date.oninput=update;
+      card.append(bar,el('small','','Ближайшая дата'),date,presets,custom,preview);
+      card.read=()=>({date:date.value,label:text(label.value,120)||'Уход',days:repeat?+days.value:0});
+      cards.append(card);update();add.hidden=cards.children.length>=12;
+      if(focus){label.focus();card.scrollIntoView({block:'nearest'})}
+    }
+    notices(plant).forEach(item=>insert(item,false));
+    return {add,read(){
+      for(const input of cards.querySelectorAll('input'))if(!input.reportValidity())return null;
+      return Array.from(cards.children,c=>c.read());
+    }};
+  }
   function openDetail(plantId,state={filter:'all',limit:3}) {
     var plant = getPlant(plantId);
     if (!plant) {
@@ -797,17 +858,35 @@
       cell.append(careGlyph(kind),texts);stats.append(cell);
     }
     detail.append(stats);
-    if(cloud&&plant.reminder){
-      var reminderBox=el('div','plant-reminder');
-      reminderBox.append(el('p','',longDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
-      reminderBox.append(makeButton('Готово','chip',async function(){
-        const updated={...plant,reminder:'',reminderText:''};
-        if(await persist(updated)){render();openDetail(plant.id);}
-        else toast(failText());
-      }));
-      detail.appendChild(reminderBox);
+    if(cloud){
+      const section=el('section','sprout-plan'),head=el('div','sprout-line');
+      head.append(el('h3','','Напоминания'),makeButton('＋ Добавить','sprout-add',()=>openEditor(plant.id,true)));
+      section.append(head);
+      const items=notices(plant);
+      if(!items.length)section.append(el('small','','Например, поливать раз в 10 дней'));
+      if(items.length>=12)head.lastChild.hidden=true;
+      items.forEach((item,i)=>{
+        const row=el('div','sprout-line sprout-card'),info=makeButton('','sprout-info',()=>openEditor(plant.id,i));
+        const due=item.date<=today;
+        row.classList.toggle('sprout-due',due);
+        info.append(el('strong','',item.label||'Уход'),el('span','',(item.date===today?'Сегодня':item.date<today?'Просрочено · '+shortDate(item.date):shortDate(item.date))+' · '+cadence(item.days)));
+        const done=makeButton('Готово','sprout-done',async()=>{
+          if(saving||done.disabled)return;
+          done.disabled=true;
+          const list=items.filter((_,index)=>index!==i);
+          const next=item.days?afterDays(todayKey(),item.days):'';
+          if(next)list.push({...item,date:next});
+          if(!await persist(applySchedule({...plant},list))){done.disabled=false;toast(failText());return}
+          done.textContent='✓';row.classList.add('sprout-complete');
+          render();
+          if(!matchMedia('(prefers-reduced-motion: reduce)').matches)await new Promise(resolve=>setTimeout(resolve,350));
+          if(row.isConnected&&!sheetEl.hidden)refresh();
+          toast(next?'Следующий уход · '+longDate(next):'Выполнено');
+        });
+        row.append(info,done);section.append(row);
+      });
+      detail.append(section);
     }
-
     if (plant.notes) {
       detail.appendChild(el('p', 'task-notes pc-notes', plant.notes));
     }
@@ -918,7 +997,7 @@
 
   /* ---------- Добавление и редактирование ---------- */
 
-  function openEditor(plantId) {
+  function openEditor(plantId,noticeIndex) {
     var plant = plantId ? getPlant(plantId) : null;
     if (plantId && !plant) {
       return;
@@ -1106,19 +1185,7 @@
     notes.setAttribute('aria-label', 'Заметки');
     form.appendChild(notes);
     if(cloud){
-      var reminder=el('input','field field-date');
-      reminder.type='date';reminder.value=plant?.reminder||'';
-      reminder.setAttribute('aria-label','Дата напоминания');
-      var reminderText=el('input','field');
-      reminderText.placeholder='Например, пересадить';reminderText.maxLength=120;
-      reminderText.value=plant?.reminderText||'';
-      reminderText.setAttribute('aria-label','О чём напомнить');
-      reminderText.hidden=!reminder.value;
-      reminder.onchange=()=>{reminderText.hidden=!reminder.value;};
-      var fold=el('details','quiet-fold');
-      fold.open=!!reminder.value;
-      fold.append(el('summary','','Напоминание'),el('p','card-text','Один раз в приложении, без автоматического повтора.'),reminder,reminderText);
-      form.appendChild(fold);
+      var schedule=scheduleEditor(form,plant);
     }
 
     var saveError = el('p', 'field-error');
@@ -1146,6 +1213,8 @@
         name.focus();
         return;
       }
+      const entries=cloud?schedule.read():[];
+      if(!entries)return;
       var snapshot = clone(plants);
       var target = plantId ? getPlant(plantId) : null;
       if (plantId && !target) {
@@ -1170,8 +1239,7 @@
       }
       if(cloud){
         target.scope=plant?plant.scope:access.value;
-        target.reminder=reminder.value;
-        target.reminderText=reminder.value?text(reminderText.value,120):'';
+        applySchedule(target,entries);
       }
       if (!(await persist(target))) {
         plants = snapshot;
@@ -1191,6 +1259,8 @@
     panelEl.appendChild(form);
     updatePreview();
     openSheet();
+    if(cloud&&noticeIndex===true)schedule.add.click();
+    else if(cloud&&Number.isInteger(noticeIndex))form.querySelectorAll('.sprout-edit')[noticeIndex]?.querySelector('input').focus();
     if (!plant) {
       name.focus();
     }
@@ -1213,7 +1283,7 @@
     info.appendChild(el('span', 'plant-name', plant.name));
     if(cloud){
 
-      if(plant.reminder)info.appendChild(el('span','plant-status'+(plant.reminder<=today?' plant-due':''),shortDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
+      if(plant.reminder)info.appendChild(el('span','plant-status'+(plant.reminder<=today?' plant-due':''),shortDate(plant.reminder)+' · '+(plant.reminderText||'Уход')+(notices(plant)[0]?.days?' · '+cadence(notices(plant)[0].days):'')+(notices(plant).length>1?' +'+(notices(plant).length-1):'')));
     }
     var watered = wateredOn(plant, today);
     info.appendChild(el('span', 'plant-status' + (watered ? ' is-ok' : ''), statusText(plant, today)));

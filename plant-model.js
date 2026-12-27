@@ -3,6 +3,7 @@ export const garden=true
 export function encode(plant){
   const {name:title,notes,image,createdAt,reminder='',reminderText=''}=plant
   const body={title,notes,image,createdAt,reminder,reminderText}
+  if(plant.careSchedule)body.careSchedule=plant.careSchedule
   for(const [prefix,list] of [['w_',plant.waterings],['f_',plant.feedings]]){
     for(const {id,...event} of list){
       let key=prefix+id
@@ -15,6 +16,7 @@ export function encode(plant){
 export function decode(row){
   const {id,rev,scope,title:name,notes,image,createdAt,reminder,reminderText}=row
   const plant={id,rev,scope,name,notes,image,createdAt,reminder,reminderText,waterings:[],feedings:[]}
+  if(row.careSchedule)plant.careSchedule=row.careSchedule
   for(const [key,value] of Object.entries(row)){
     if(value&&/^[wf]_/.test(key))plant[key[0]==='w'?'waterings':'feedings'].push({...value,id:key.slice(2)})
   }
@@ -23,7 +25,7 @@ export function decode(row){
 export function describe(body,deleted){
   const care=Object.entries(body).filter(([k])=>/^[wf]_/.test(k)).map(([k,v])=>
     (k[0]==='w'?'Полив':'Подкормка')+(v?' · '+[v.date,v.fertilizer,v.note].filter(Boolean).join(' · '):' удалено'))
-  return [body.title,deleted?'В корзине':'',body.notes,body.reminder,body.reminderText,
+  return [body.title,deleted?'В корзине':'',body.notes,...(body.careSchedule?body.careSchedule.map(n=>n.label+' · '+n.date+(n.days?' · интервал '+n.days+' дн.':'')):[body.reminder,body.reminderText]),
     body.imageChanged?'Обновлено изображение':'',...care].filter(Boolean).join(' · ')
 }
 export function versionLabel(v){
