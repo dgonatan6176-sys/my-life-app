@@ -1,7 +1,11 @@
-(function () {
+(async function () {
   'use strict';
 
-  var STORAGE_KEY = 'mylife.habits.v1';
+  var cloud=window.ModoHabits;
+  var model=cloud?.model;
+  var repo = cloud || window.ModoData.repo('habits');
+  var guard = repo.guard;
+  var lastError = '';
   var NAME_MAX = 40;
 
   var MONTHS = [
@@ -24,9 +28,55 @@
     return;
   }
 
-  var guard = { active: false, problem: '', count: 0, unlocked: false };
-  var habits = load();
+  var habits = (await repo.read()).items;
   var saveFailed = false;
+  var saving=false,filter='all',seq=0;
+  var scopeBar;
+  if(cloud){
+    scopeBar=el('div','segment');
+    scopeBar.setAttribute('aria-label','Доступ к привычкам');
+    listEl.before(scopeBar);
+    ['Все','Личное','Общее'].forEach((label,i)=>{
+      const value=['all','private','shared'][i];
+      const btn=makeButton(label,'segment-btn',()=>{
+        filter=value;
+        for(const b of scopeBar.children){
+          b.classList.toggle('is-active',b===btn);
+          b.setAttribute('aria-pressed',String(b===btn));
+        }
+        render();
+      });
+      btn.classList.toggle('is-active',i===0);
+      btn.setAttribute('aria-pressed',String(i===0));
+      scopeBar.append(btn);
+    });
+    window.addEventListener('modo-habits-change',refresh);
+    let date=model.today();
+    setInterval(()=>{if(date!==model.today()){date=model.today();refresh();window.dispatchEvent(new Event('modo-habits-change'))}},30000);
+  }
+  async function refresh(){
+    if(!cloud||saving||!sheetEl.hidden)return;
+    const ticket=++seq;
+    try{
+      const result=await cloud.read();
+      if(!saving&&sheetEl.hidden&&ticket===seq){habits=result.items;render()}
+    }catch{saveFailed=true;render()}
+  }
+  function complete(h,key){return cloud?model.progress(h,key).complete:!!h.done[key]}
+  async function put(value,remove=false){
+    if(saving)return false;
+    saving=true;seq++;
+    try{
+      const result=await cloud.save(value,remove);
+      habits=result.items;
+      saveFailed=false;
+      return true;
+    }catch(e){
+      saveFailed=true;
+      lastError=e.message==='stale'?'Привычка изменилась. Обновите список.':SAVE_ERROR;
+      return false;
+    }finally{saving=false}
+  }
 
   /* ---------- Даты ---------- */
 
@@ -54,6 +104,7 @@
   // Серия: сколько дней подряд выполнена привычка.
   // Если сегодня ещё не отмечено, серия не обрывается: считаем от вчерашнего дня.
   function calcStreak(habit) {
+    if(cloud)return model.streak(habit);
     var day = new Date();
     day.setHours(12, 0, 0, 0);
     if (!habit.done[dateKey(day)]) {
@@ -76,149 +127,11 @@
 
   /* ---------- Хранение ---------- */
 
-  function normalize(item) {
-    if (!(item && typeof item.id === 'string' && typeof item.name === 'string')) {
-      return null;
-    }
-    return {
-      id: item.id,
-      name: item.name,
-      createdAt: item.createdAt || 0,
-      done: item.done && typeof item.done === 'object' ? item.done : {}
-    };
-  }
-
-  /* ---------- Защита данных при чтении ---------- */
-
-  function hasOwn(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-  }
-
-  // Строгое сравнение прочитанной записи с её нормализованным видом.
-  // Отсутствие необязательных полей (список optional) допустимо, любое другое отличие считается потерей.
-  function sameData(raw, norm, optional) {
-    if (raw === norm) {
-      return true;
-    }
-    var key;
-    if (Array.isArray(raw)) {
-      if (!Array.isArray(norm) || raw.length !== norm.length) {
-        return false;
-      }
-      for (var i = 0; i < raw.length; i++) {
-        if (!sameData(raw[i], norm[i], optional)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    if (raw && norm && typeof raw === 'object' && typeof norm === 'object' && !Array.isArray(norm)) {
-      for (key in raw) {
-        if (hasOwn(raw, key) && (!hasOwn(norm, key) || !sameData(raw[key], norm[key], optional))) {
-          return false;
-        }
-      }
-      for (key in norm) {
-        if (hasOwn(norm, key) && !hasOwn(raw, key) && optional.indexOf(key) === -1) {
-          return false;
-        }
-      }
-      return true;
-    }
-    return false;
-  }
-
-  // Читает хранилище, ничего в нём не меняя. problem: '' (всё прочитано полностью), 'read', 'json', 'type', 'records'.
-  function readStored() {
-    var raw = null;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (e) {
-      return { list: [], problem: 'read', count: 0 };
-    }
-    if (raw === null || raw === '') {
-      return { list: [], problem: '', count: 0 };
-    }
-    var data;
-    try {
-      data = JSON.parse(raw);
-    } catch (e2) {
-      return { list: [], problem: 'json', count: 0 };
-    }
-    if (!Array.isArray(data)) {
-      return { list: [], problem: 'type', count: 0 };
-    }
-    var list = [];
-    var bad = 0;
-    data.forEach(function (item) {
-      var norm = normalize(item);
-      if (!norm) {
-        bad += 1;
-        return;
-      }
-      if (!sameData(item, norm, ['createdAt', 'done'])) {
-        bad += 1;
-      }
-      list.push(norm);
-    });
-    return { list: list, problem: bad > 0 ? 'records' : '', count: bad };
-  }
-
-  function applyGuard(result) {
-    if (guard.unlocked) {
-      guard.active = false;
-      return;
-    }
-    guard.active = result.problem !== '';
-    guard.problem = result.problem;
-    guard.count = result.count;
-  }
-
-  function load() {
-    var result = readStored();
-    applyGuard(result);
-    return result.list;
-  }
-
-  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
-  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
-  function persist() {
-    if (guard.active) {
-      return false; // защита данных: запись запрещена, исходные данные не трогаем
-    }
-    var text = JSON.stringify(habits);
-    var previous = null;
-    var hadPrevious = false;
-    var wrote = false;
-    try {
-      previous = localStorage.getItem(STORAGE_KEY);
-      hadPrevious = true;
-    } catch (e0) {
-      hadPrevious = false;
-    }
-    try {
-      localStorage.setItem(STORAGE_KEY, text);
-      wrote = true;
-      if (localStorage.getItem(STORAGE_KEY) !== text) {
-        throw new Error('verify');
-      }
-      saveFailed = false;
-      return true;
-    } catch (e) {
-      if (wrote && hadPrevious) {
-        try {
-          if (previous === null) {
-            localStorage.removeItem(STORAGE_KEY);
-          } else {
-            localStorage.setItem(STORAGE_KEY, previous);
-          }
-        } catch (e2) {
-          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
-        }
-      }
-      saveFailed = true;
-      return false;
-    }
+  async function persist() {
+    var result = await repo.save(habits);
+    saveFailed = !result.ok;
+    if (!result.ok) lastError = window.ModoData.failureText(result);
+    return result.ok;
   }
 
   var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
@@ -226,7 +139,7 @@
   var GUARD_SAVE_ERROR = 'Изменение не сохранено: данные этого раздела прочитаны не полностью, поэтому запись временно запрещена, чтобы их не потерять. Сохранённые данные не изменены.';
 
   function saveText() {
-    return guard.active ? GUARD_SAVE_ERROR : SAVE_ERROR;
+    return guard.active ? GUARD_SAVE_ERROR : (lastError || SAVE_ERROR);
   }
 
   function problemText() {
@@ -250,8 +163,7 @@
   }
 
   function unlockGuard() {
-    guard.unlocked = true;
-    guard.active = false;
+    repo.unlock();
     saveFailed = false;
     closeSheet();
     render();
@@ -286,8 +198,8 @@
     openSheet();
   }
 
-  function recheck() {
-    habits = load();
+  async function recheck() {
+    habits = (await repo.read()).items;
     render();
   }
 
@@ -309,11 +221,11 @@
 
   // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
   function snapshot() {
-    return JSON.stringify(habits);
+    return repo.snapshot(habits);
   }
 
   function restore(snap) {
-    habits = JSON.parse(snap);
+    habits = repo.restore(snap);
   }
 
   function newId() {
@@ -360,26 +272,35 @@
 
   /* ---------- Список привычек ---------- */
 
-  function toggleToday(id) {
+  async function toggleToday(id,slot) {
     var habit = getHabit(id);
     if (!habit) {
       return;
     }
     var key = dateKey(new Date());
+    if(cloud){
+      const p=model.progress(habit,key);
+      if(saving||!p.total)return;
+      const index=slot??(p.complete?p.total-1:p.marks.indexOf(false));
+      if(index<0||index>=p.total)return;
+      await put({...habit,['m'+key+'_'+(index+1)]:!p.marks[index]});
+      render();
+      return;
+    }
     var snap = snapshot();
     if (habit.done[key]) {
       delete habit.done[key];
     } else {
       habit.done[key] = true;
     }
-    if (!persist()) {
+    if (!(await persist())) {
       restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
     }
     render();
   }
 
   function buildRow(habit, todayKey) {
-    var isDone = !!habit.done[todayKey];
+    var isDone = complete(habit,todayKey);
     var row = el('div', 'habit-row' + (isDone ? ' is-done' : ''));
 
     var check = el('button', 'habit-check' + (isDone ? ' is-done' : ''));
@@ -388,22 +309,46 @@
     check.setAttribute('aria-pressed', isDone ? 'true' : 'false');
     check.setAttribute(
       'aria-label',
-      (isDone ? 'Снять отметку за сегодня: ' : 'Отметить выполнение за сегодня: ') + habit.name
+      (isDone ? 'Снять отметку за сегодня: ' : 'Отметить выполнение за сегодня: ') + (cloud?habit.title:habit.name)
     );
     check.addEventListener('click', function () {
       toggleToday(habit.id);
     });
 
     var info = el('div', 'habit-info');
-    info.appendChild(el('p', 'habit-name', habit.name));
+    info.appendChild(el('p', 'habit-name', (cloud?habit.title:habit.name)));
     info.appendChild(el('p', 'habit-streak', streakText(calcStreak(habit))));
 
-    var more = makeIconButton(ICON_DOTS, 'icon-btn habit-more', 'Меню привычки: ' + habit.name, function () {
+    var more = makeIconButton(ICON_DOTS, 'icon-btn habit-more', 'Меню привычки: ' + (cloud?habit.title:habit.name), function () {
       openMenu(habit.id);
     });
 
-    row.appendChild(check);
+    var symbol = el('span', 'habit-symbol');
+    var path = /вод|пить/i.test((cloud?habit.title:habit.name)) ? 'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z' :
+      /чит|чтен|книг/i.test((cloud?habit.title:habit.name)) ? 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21' :
+      /сон|спать/i.test((cloud?habit.title:habit.name)) ? 'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z' :
+      'M2 12H7L10 4L14 20L17 12H22';
+    symbol.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="' + path + '"/></svg>';
+    row.appendChild(symbol);
     row.appendChild(info);
+    if(cloud){
+      const p=model.progress(habit,todayKey);
+      info.appendChild(el('p','habit-streak',model.scheduleLabel(habit)));
+      if(!p.total)info.appendChild(el('p','habit-streak','Сегодня выходной'));
+      else if(p.total===1)row.appendChild(check);
+      else{
+        const marks=el('div','');
+        marks.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:8px';
+        p.marks.forEach((done,i)=>{
+          const btn=makeButton((done?'✓ ':'')+String(i+1),'chip'+(done?' is-active':''),()=>toggleToday(habit.id,i));
+          btn.setAttribute('aria-label',habit.title+' · отметка '+(i+1));
+          btn.setAttribute('aria-pressed',String(done));
+          btn.style.cssText='min-width:42px;min-height:42px;padding:5px 9px';
+          marks.append(btn);
+        });
+        info.append(marks);
+      }
+    }else row.appendChild(check);
     row.appendChild(more);
     return row;
   }
@@ -418,11 +363,12 @@
     if (saveFailed) {
       var warn = el('div', 'glass-card habit-note');
       warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
-      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
+      warn.appendChild(el('p', 'card-text', saveText()));
       listEl.appendChild(warn);
     }
 
-    if (habits.length === 0) {
+    const visible=cloud&&filter!=='all'?habits.filter(h=>h.scope===filter):habits;
+    if (visible.length === 0) {
       var empty = el('div', 'glass-card');
       empty.appendChild(el('p', 'card-title', 'Пока нет привычек'));
       empty.appendChild(el('p', 'card-text', 'Нажмите кнопку «плюс» вверху, чтобы добавить первую.'));
@@ -431,9 +377,35 @@
     }
 
     var todayKey = dateKey(new Date());
-    habits.forEach(function (habit) {
+    var scheduled=cloud?visible.filter(h=>model.progress(h,todayKey).total):visible;
+    var count = scheduled.filter(h=>complete(h,todayKey)).length;
+    var summary = el('div', 'glass-card day-summary');
+    var ring = el('div', 'day-ring', count + ' из ' + scheduled.length);
+    ring.style.setProperty('--pct', 100 * count / Math.max(1,scheduled.length) + '%');
+    summary.appendChild(ring);
+    var caption = el('div', 'day-caption');
+    caption.appendChild(el('h2', 'card-title', 'Сегодня'));
+    caption.appendChild(el('p', 'card-text', scheduled.length?'Выполнено привычек':'На сегодня привычек нет'));
+    summary.appendChild(caption);
+    listEl.appendChild(summary);
+    visible.forEach(function (habit) {
       listEl.appendChild(buildRow(habit, todayKey));
     });
+    var week = el('div', 'glass-card habit-week');
+    var date = new Date();
+    date.setHours(12,0,0,0);
+    date.setDate(date.getDate() - (date.getDay()+6)%7);
+    ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].forEach(function (label) {
+      var key = dateKey(date);
+      var total = visible.filter(function (h) { return complete(h,key); }).length;
+      var cell = el('div', 'week-cell' + (key === todayKey ? ' current' : '') + (total ? ' marked' : ''));
+      cell.appendChild(el('span','',label));
+      cell.appendChild(el('strong','',date.getDate()));
+      cell.setAttribute('aria-label', date.toLocaleDateString('ru-RU') + ', выполнено: ' + total);
+      week.appendChild(cell);
+      date.setDate(date.getDate()+1);
+    });
+    listEl.appendChild(week);
   }
 
   /* ---------- Окно (шторка) ---------- */
@@ -444,6 +416,7 @@
 
   function closeSheet() {
     sheetEl.hidden = true;
+    refresh();
     panelEl.textContent = '';
   }
 
@@ -477,7 +450,7 @@
     input.type = 'text';
     input.maxLength = NAME_MAX;
     input.placeholder = 'Название привычки';
-    input.value = habit ? habit.name : '';
+    input.value = habit ? (cloud?habit.title:habit.name) : '';
     input.autocomplete = 'off';
     input.setAttribute('autocapitalize', 'sentences');
     input.setAttribute('enterkeyhint', 'done');
@@ -495,13 +468,49 @@
     submit.type = 'submit';
     actions.appendChild(submit);
 
-    form.addEventListener('submit', function (event) {
+    const schedule=el('div','');
+    const times=el('select','field field-select');
+    const access=el('select','field field-select');
+    const weekdayButtons=[];
+    if(cloud){
+      const [days,n]=habit?model.plan(habit).split('/'):['1234567','1'];
+      const week=el('div','segment');
+      week.style.cssText='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 14px';
+      WEEKDAYS.forEach((day,i)=>{
+        const btn=makeButton(day,'segment-btn',()=>set(!btn.classList.contains('is-active')));
+        function set(active){btn.classList.toggle('is-active',active);btn.setAttribute('aria-pressed',String(active))}
+        set(days.includes(String(i+1)));
+        weekdayButtons.push(btn);week.append(btn);
+      });
+      times.setAttribute('aria-label','Выполнений в день');
+      for(let i=1;i<=12;i++)times.add(new Option(String(i),String(i)));
+      times.value=n;
+      schedule.append(el('p','field-label','Дни недели'),week,el('p','field-label','Выполнений в день'),times);
+      if(!habit){
+        access.setAttribute('aria-label','Доступ');
+        access.add(new Option('Личное','private'));access.add(new Option('Общее · один прогресс на двоих','shared'));
+        if(!window.ModoSolo)schedule.append(el('p','field-label','Доступ'),access);
+      }else schedule.append(el('p','card-text','Новое расписание действует с сегодняшнего дня.'));
+    }
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var name = input.value.trim();
       if (!name) {
         error.hidden = false;
         input.focus();
         return;
+      }
+      if(cloud){
+        if(saving)return;
+        const days=weekdayButtons.map((btn,i)=>btn.getAttribute('aria-pressed')==='true'?i+1:'').join('');
+        if(!days){saveError.textContent='Выберите хотя бы один день.';saveError.hidden=false;return}
+        const plan=days+'/'+times.value;
+        const start=model.today();
+        const next=habit?{...habit,title:name}:{title:name,start,scope:access.value};
+        if(!habit||model.plan(habit)!==plan)next['s'+(next.start>start?next.start:start)]=plan;
+        if(!await put(next)){saveError.textContent=saveText();saveError.hidden=false;return}
+        if(!habit&&filter!=='all'&&filter!==next.scope)scopeBar.firstChild.click();
+        render();closeSheet();return;
       }
       var snap = snapshot();
       if (habit) {
@@ -515,7 +524,7 @@
       } else {
         habits.push({ id: newId(), name: name, createdAt: Date.now(), done: {} });
       }
-      if (!persist()) {
+      if (!(await persist())) {
         restore(snap);
         saveError.textContent = saveText();
         saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
@@ -532,6 +541,7 @@
     });
 
     form.appendChild(input);
+    if(cloud)form.appendChild(schedule);
     form.appendChild(error);
     form.appendChild(saveError);
     form.appendChild(actions);
@@ -566,7 +576,7 @@
     var doneCount = 0;
     for (var d = 1; d <= daysInMonth; d++) {
       var key = year + '-' + pad(month + 1) + '-' + pad(d);
-      var isDone = !!habit.done[key];
+      var isDone = complete(habit,key);
       var cls = 'cal-day';
       if (isDone) {
         cls += ' is-done';
@@ -592,16 +602,19 @@
     var row = el('div', 'sheet-actions');
 
     if (confirming) {
-      box.appendChild(el('p', 'confirm-text', 'Удалить привычку и всю историю отметок? Это действие нельзя отменить.'));
+      box.appendChild(el('p', 'confirm-text', cloud?'Переместить привычку и отметки в корзину на 7 дней?':'Удалить привычку и всю историю отметок? Это действие нельзя отменить.'));
       row.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderMenuActions(box, habit, false);
       }));
-      row.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+      row.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
         var snap = snapshot();
+        if(cloud){
+          await put(habit,true);render();closeSheet();return;
+        }
         habits = habits.filter(function (item) {
           return item.id !== habit.id;
         });
-        if (!persist()) {
+        if (!(await persist())) {
           restore(snap); // удаление не сохранилось: привычка остаётся, сообщение покажет render()
         }
         render();
@@ -619,6 +632,7 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.openLinked=async id=>{await refresh();openMenu(id)};
   function openMenu(id) {
     var habit = getHabit(id);
     if (!habit) {
@@ -626,12 +640,14 @@
     }
 
     panelEl.textContent = '';
-    panelEl.appendChild(buildSheetHeader(habit.name, streakText(calcStreak(habit))));
+    panelEl.appendChild(buildSheetHeader((cloud?habit.title:habit.name), streakText(calcStreak(habit))));
+    if(cloud)panelEl.appendChild(el('p','card-text',model.scheduleLabel(habit)));
     panelEl.appendChild(buildCalendar(habit));
 
     var box = el('div', 'menu-actions');
     renderMenuActions(box, habit, false);
     panelEl.appendChild(box);
+    if(cloud)panelEl.appendChild(cloud.history(habit,closeSheet));
 
     openSheet();
   }

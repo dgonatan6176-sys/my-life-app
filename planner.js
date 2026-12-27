@@ -1,7 +1,11 @@
-(function () {
+(async function () {
   'use strict';
 
-  var STORAGE_KEY = 'mylife.planner.v1';
+  var cloud = window.ModoPlanner;
+  var tools=cloud?.tools;
+  var repo = cloud || window.ModoData.repo('planner');
+  var guard = repo.guard;
+  var lastError = '';
   var TITLE_MAX = 80;
   var NOTES_MAX = 500;
 
@@ -28,16 +32,52 @@
     return;
   }
 
-  var guard = { active: false, problem: '', count: 0, unlocked: false };
-  var tasks = load();
+  var tasks = (await repo.read()).items;
   var filter = 'all';
   var catFilter = 'all';
   var catEl = document.createElement('div');
   catEl.className = 'chips';
   catEl.setAttribute('role', 'group');
   catEl.setAttribute('aria-label', 'Фильтр по категориям');
-  filterEl.parentNode.insertBefore(catEl, filterEl.nextSibling);
+  var categories = document.createElement('details');
+  categories.className = 'quiet-fold';
+  var categoryLabel = document.createElement('summary');
+  categories.appendChild(categoryLabel);
+  categories.appendChild(catEl);
+  filterEl.parentNode.insertBefore(categories, filterEl.nextSibling);
   var saveFailed = false;
+  var saving = false;
+  var scopeFilter = 'all';
+  var refreshId = 0;
+  if (cloud) {
+    var scopes = el('div', 'segment');
+    scopes.setAttribute('role','group');
+    scopes.setAttribute('aria-label','Доступ к задачам');
+    filterEl.before(scopes);
+    ['Все задачи','Личное','Общее'].forEach(function(label,i){
+      var value = ['all','private','shared'][i];
+      var btn=makeButton(label,'segment-btn',function(){
+        scopeFilter=value;
+        Array.from(scopes.children).forEach(function(b){
+          b.classList.toggle('is-active',b===btn);
+          b.setAttribute('aria-pressed',String(b===btn));
+        });
+        render();
+      });
+      btn.classList.toggle('is-active',!i);
+      btn.setAttribute('aria-pressed',String(!i));
+      scopes.appendChild(btn);
+    });
+    window.addEventListener('modo-planner-change', refreshCloud);
+  }
+  async function refreshCloud(){
+    if (!cloud || saving || !sheetEl.hidden) return;
+    var ticket=++refreshId;
+    try {
+      var result=await cloud.read();
+      if(ticket===refreshId && !saving && sheetEl.hidden){tasks=result.items;render()}
+    } catch {saveFailed=true;render()}
+  }
 
   /* ---------- Даты ---------- */
 
@@ -86,7 +126,7 @@
   }
 
   function isOverdue(task) {
-    return !task.done && !!task.due && task.due < dateKey(new Date());
+    return !task.done && !!task.due && (task.due < dateKey(new Date()) || (task.due===dateKey(new Date()) && !!task.time && task.time<new Date().toTimeString().slice(0,5)));
   }
 
   function normCategory(value) {
@@ -95,153 +135,21 @@
 
   /* ---------- Хранение ---------- */
 
-  function normalize(item) {
-    if (!(item && typeof item.id === 'string' && typeof item.title === 'string')) {
-      return null;
-    }
-    return {
-      id: item.id,
-      title: item.title,
-      notes: typeof item.notes === 'string' ? item.notes : '',
-      category: normCategory(item.category),
-      due: isValidKey(item.due) ? item.due : '',
-      done: item.done === true,
-      doneAt: typeof item.doneAt === 'number' ? item.doneAt : 0,
-      createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0
-    };
-  }
-
-  /* ---------- Защита данных при чтении ---------- */
-
-  function hasOwn(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-  }
-
-  // Строгое сравнение прочитанной записи с её нормализованным видом.
-  // Отсутствие необязательных полей (список optional) допустимо, любое другое отличие считается потерей.
-  function sameData(raw, norm, optional) {
-    if (raw === norm) {
-      return true;
-    }
-    var key;
-    if (Array.isArray(raw)) {
-      if (!Array.isArray(norm) || raw.length !== norm.length) {
-        return false;
-      }
-      for (var i = 0; i < raw.length; i++) {
-        if (!sameData(raw[i], norm[i], optional)) {
-          return false;
-        }
-      }
-      return true;
-    }
-    if (raw && norm && typeof raw === 'object' && typeof norm === 'object' && !Array.isArray(norm)) {
-      for (key in raw) {
-        if (hasOwn(raw, key) && (!hasOwn(norm, key) || !sameData(raw[key], norm[key], optional))) {
-          return false;
-        }
-      }
-      for (key in norm) {
-        if (hasOwn(norm, key) && !hasOwn(raw, key) && optional.indexOf(key) === -1) {
-          return false;
-        }
-      }
-      return true;
-    }
-    return false;
-  }
-
-  // Читает хранилище, ничего в нём не меняя. problem: '' (всё прочитано полностью), 'read', 'json', 'type', 'records'.
-  function readStored() {
-    var raw = null;
+  async function persist(task,remove) {
+    saving=true;
+    ++refreshId;
+    var result;
     try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (e) {
-      return { list: [], problem: 'read', count: 0 };
-    }
-    if (raw === null || raw === '') {
-      return { list: [], problem: '', count: 0 };
-    }
-    var data;
-    try {
-      data = JSON.parse(raw);
-    } catch (e2) {
-      return { list: [], problem: 'json', count: 0 };
-    }
-    if (!Array.isArray(data)) {
-      return { list: [], problem: 'type', count: 0 };
-    }
-    var list = [];
-    var bad = 0;
-    data.forEach(function (item) {
-      var norm = normalize(item);
-      if (!norm) {
-        bad += 1;
-        return;
-      }
-      if (!sameData(item, norm, ['notes', 'category', 'due', 'done', 'doneAt', 'createdAt'])) {
-        bad += 1;
-      }
-      list.push(norm);
-    });
-    return { list: list, problem: bad > 0 ? 'records' : '', count: bad };
-  }
-
-  function applyGuard(result) {
-    if (guard.unlocked) {
-      guard.active = false;
-      return;
-    }
-    guard.active = result.problem !== '';
-    guard.problem = result.problem;
-    guard.count = result.count;
-  }
-
-  function load() {
-    var result = readStored();
-    applyGuard(result);
-    return result.list;
-  }
-
-  // Запись считается удавшейся только после того, как значение прочитано обратно и совпало.
-  // Возвращает true/false; при неудаче хранилище остаётся в прежнем состоянии.
-  function persist() {
-    if (guard.active) {
-      return false; // защита данных: запись запрещена, исходные данные не трогаем
-    }
-    var text = JSON.stringify(tasks);
-    var previous = null;
-    var hadPrevious = false;
-    var wrote = false;
-    try {
-      previous = localStorage.getItem(STORAGE_KEY);
-      hadPrevious = true;
-    } catch (e0) {
-      hadPrevious = false;
-    }
-    try {
-      localStorage.setItem(STORAGE_KEY, text);
-      wrote = true;
-      if (localStorage.getItem(STORAGE_KEY) !== text) {
-        throw new Error('verify');
-      }
-      saveFailed = false;
-      return true;
-    } catch (e) {
-      if (wrote && hadPrevious) {
-        try {
-          if (previous === null) {
-            localStorage.removeItem(STORAGE_KEY);
-          } else {
-            localStorage.setItem(STORAGE_KEY, previous);
-          }
-        } catch (e2) {
-          /* вернуть прежнюю строку не удалось: память приложения всё равно откатывается */
-        }
-      }
-      saveFailed = true;
+      result = cloud ? await cloud.save(task,remove) : await repo.save(tasks);
+      if(cloud && result.ok) tasks=result.items;
+    } catch(e) {
+      lastError=e.message==='stale'?'Задача изменилась на другом устройстве. Откройте её заново.':SAVE_ERROR;
+      saveFailed=true;
       return false;
-    }
+    } finally { saving=false }
+    saveFailed = !result.ok;
+    if (!result.ok) lastError = window.ModoData.failureText(result);
+    return result.ok;
   }
 
   var SAVE_ERROR = 'Не удалось сохранить: в памяти браузера не хватает места или запись запрещена. Последнее изменение отменено, прежние данные сохранены.';
@@ -249,7 +157,7 @@
   var GUARD_SAVE_ERROR = 'Изменение не сохранено: данные этого раздела прочитаны не полностью, поэтому запись временно запрещена, чтобы их не потерять. Сохранённые данные не изменены.';
 
   function saveText() {
-    return guard.active ? GUARD_SAVE_ERROR : SAVE_ERROR;
+    return guard.active ? GUARD_SAVE_ERROR : (lastError || SAVE_ERROR);
   }
 
   function problemText() {
@@ -273,8 +181,7 @@
   }
 
   function unlockGuard() {
-    guard.unlocked = true;
-    guard.active = false;
+    repo.unlock();
     saveFailed = false;
     closeSheet();
     render();
@@ -309,8 +216,8 @@
     openSheet();
   }
 
-  function recheck() {
-    tasks = load();
+  async function recheck() {
+    tasks = (await repo.read()).items;
     render();
   }
 
@@ -332,11 +239,11 @@
 
   // Снимок последнего подтверждённого состояния (перед изменением) и откат к нему
   function snapshot() {
-    return JSON.stringify(tasks);
+    return repo.snapshot(tasks);
   }
 
   function restore(snap) {
-    tasks = JSON.parse(snap);
+    tasks = repo.restore(snap);
   }
 
   function newId() {
@@ -391,12 +298,15 @@
       }
       return a.due < b.due ? -1 : 1;
     }
-    return a.createdAt - b.createdAt;
+    if((a.time||'')!==(b.time||''))return (a.time||'99:99').localeCompare(b.time||'99:99');
+    const rank={high:0,normal:1,low:2};
+    return (rank[a.priority]??1)-(rank[b.priority]??1)||a.createdAt-b.createdAt;
   }
 
   function visibleTasks() {
     return tasks
       .filter(function (task) {
+        if (cloud && scopeFilter!=='all' && task.scope!==scopeFilter) return false;
         if (catFilter !== 'all' && task.category !== catFilter) {
           return false;
         }
@@ -426,12 +336,15 @@
   }
 
   function renderCategories() {
+    categoryLabel.textContent = catFilter === 'all' ? 'Все категории' : 'Категория · ' + catFilter;
     catEl.textContent = '';
     ['all'].concat(CATEGORIES).forEach(function (name) {
       var btn = el('button', 'chip' + (catFilter === name ? ' is-active' : ''), name === 'all' ? 'Все категории' : name);
       btn.type = 'button';
       btn.setAttribute('aria-pressed', catFilter === name ? 'true' : 'false');
       btn.addEventListener('click', function () {
+        categories.open = false;
+        categoryLabel.focus?.();
         catFilter = name;
         render();
       });
@@ -441,15 +354,16 @@
 
   /* ---------- Список ---------- */
 
-  function toggleDone(id) {
+  async function toggleDone(id) {
+    if (saving) return;
     var task = getTask(id);
     if (!task) {
       return;
     }
     var snap = snapshot();
-    task.done = !task.done;
+    if(!tools?.advance(task))task.done = !task.done;
     task.doneAt = task.done ? Date.now() : 0;
-    if (!persist()) {
+    if (!(await persist(task))) {
       restore(snap); // отметка не сохранилась: возвращаем прежнее состояние, сообщение покажет render()
     }
     render();
@@ -459,7 +373,7 @@
     if (!task.due) {
       return 'Без срока';
     }
-    return (isOverdue(task) ? 'Просрочено · ' : '') + formatDue(task.due);
+    return (isOverdue(task) ? 'Просрочено · ' : '') + formatDue(task.due)+(task.time?' · '+task.time:'');
   }
 
   function buildRow(task) {
@@ -480,8 +394,15 @@
     info.appendChild(el('span', 'task-title', task.title));
     var meta = el('span', 'task-meta');
     meta.appendChild(el('span', 'task-cat', task.category));
+
     meta.appendChild(el('span', 'task-due', dueLabel(task)));
     info.appendChild(meta);
+    const details=tools?.label(task,cloud.seat);
+    if(details){
+      const sub=el('span','pt-meta',details);
+      if(task.priority==='high')sub.classList.add('pt-high');
+      info.appendChild(sub);
+    }
     info.addEventListener('click', function () {
       openDetails(task.id);
     });
@@ -516,7 +437,7 @@
     if (saveFailed) {
       var warn = el('div', 'glass-card');
       warn.appendChild(el('p', 'card-title', 'Изменение не сохранено'));
-      warn.appendChild(el('p', 'card-text', SAVE_ERROR));
+      warn.appendChild(el('p', 'card-text', saveText()));
       listEl.appendChild(warn);
     }
 
@@ -530,7 +451,14 @@
       return;
     }
 
+    var today = dateKey(new Date());
+    var lastGroup;
     items.forEach(function (task) {
+      var group = task.done ? 'Выполненные' : !task.due ? 'Без срока' :
+        isOverdue(task) ? 'Просрочено' : task.due === today ? 'Сегодня' :
+        task.due === addDays(today, 1) ? 'Завтра' : 'Позже';
+      if (lastGroup !== group) listEl.appendChild(el('h2', 'day-group', group));
+      lastGroup = group;
       listEl.appendChild(buildRow(task));
     });
   }
@@ -545,6 +473,7 @@
   function closeSheet() {
     sheetEl.hidden = true;
     panelEl.textContent = '';
+    refreshCloud();
   }
 
   function buildSheetHeader(title, subtitle, subClass) {
@@ -566,7 +495,7 @@
 
   /* ---------- Добавление и редактирование ---------- */
 
-  function openEditor(id) {
+  function openEditor(id,seed) {
     var task = id ? getTask(id) : null;
     if (id && !task) {
       return;
@@ -622,6 +551,12 @@
       cat.appendChild(option);
     });
     cat.value = task ? task.category : DEFAULT_CATEGORY;
+    var scope = el('select','field field-select');
+    if(cloud && !task){
+      scope.setAttribute('aria-label','Доступ');
+      scope.add(new Option('Личное','private'));
+      scope.add(new Option('Общее','shared'));
+    }
 
     var actions = el('div', 'sheet-actions');
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', closeSheet));
@@ -634,13 +569,18 @@
       saveError.hidden = true;
     });
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
+      if(saving)return;
       var name = title.value.trim();
       if (!name) {
         error.hidden = false;
         title.focus();
         return;
+      }
+      var patch={};
+      try{if(extras)patch=extras()}catch(e){
+        saveError.textContent=e.message;saveError.hidden=false;saveError.scrollIntoView({block:'nearest'});return;
       }
       var dueValue = isValidKey(due.value) ? due.value : '';
       var snap = snapshot();
@@ -651,12 +591,14 @@
           closeSheet();
           return;
         }
+        Object.assign(current,patch);
         current.title = name;
         current.notes = notes.value.trim();
         current.due = dueValue;
         current.category = normCategory(cat.value);
       } else {
         tasks.push({
+          ...patch,...(cloud ? {scope:scope.value} : {}),
           id: newId(),
           title: name,
           notes: notes.value.trim(),
@@ -667,12 +609,16 @@
           createdAt: Date.now()
         });
       }
-      if (!persist()) {
+      if (!(await persist(task ? current : tasks[tasks.length-1]))) {
         restore(snap);
         saveError.textContent = saveText();
         saveError.hidden = false; // окно остаётся открытым: повтор не создаёт дубликатов
         render();
         return;
+      }
+      if(cloud && !task){
+        filter='all';catFilter='all';
+        if(scopeFilter!=='all' && scopeFilter!==scope.value)scopes.firstChild.click();
       }
       render();
       closeSheet();
@@ -686,6 +632,8 @@
     form.appendChild(dueRow);
     form.appendChild(catLabel);
     form.appendChild(cat);
+    if(cloud && !task && !window.ModoSolo)form.append(el('label','field-label','Доступ'),scope);
+    var extras=tools?.editor(form,task,scope,due,cloud.seat,seed);
     form.appendChild(actions);
     panelEl.appendChild(form);
 
@@ -699,17 +647,18 @@
     box.textContent = '';
 
     if (confirming) {
-      box.appendChild(el('p', 'confirm-text', 'Удалить задачу? Это действие нельзя отменить.'));
+      box.appendChild(el('p', 'confirm-text', cloud ? ('Переместить '+(task.repeat?'всю серию':'задачу')+' в корзину '+(task.scope==='shared'?'у обоих участников':'на всех устройствах')+'? Восстановление доступно 7 дней.') : 'Удалить задачу? Это действие нельзя отменить.'));
       var confirmRow = el('div', 'sheet-actions');
       confirmRow.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
         renderDetailActions(box, task, false);
       }));
-      confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+      confirmRow.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
+        if(saving)return;
         var snap = snapshot();
         tasks = tasks.filter(function (item) {
           return item.id !== task.id;
         });
-        if (!persist()) {
+        if (!(await persist(task,true))) {
           restore(snap); // удаление не сохранилось: задача остаётся, сообщение покажет render()
         }
         render();
@@ -720,7 +669,7 @@
     }
 
     var toggle = makeButton(
-      task.done ? 'Вернуть в активные' : 'Отметить выполненной',
+      task.done ? 'Вернуть в активные' : tools?.nextDue(task)?'Выполнить · далее '+formatDue(tools.nextDue(task)):'Отметить выполненной',
       'btn ' + (task.done ? 'btn-secondary' : 'btn-primary') + ' btn-wide',
       function () {
         toggleDone(task.id);
@@ -739,6 +688,8 @@
     box.appendChild(row);
   }
 
+  if(cloud)cloud.createLinked=async seed=>{await refreshCloud();openEditor(seed.editId||null,seed)}
+  if(cloud)cloud.openLinked=async id=>{await refreshCloud();openDetails(id)};
   function openDetails(id) {
     var task = getTask(id);
     if (!task) {
@@ -761,16 +712,25 @@
       panelEl.appendChild(el('p', 'task-notes is-empty', 'Заметок нет'));
     }
 
+    tools?.detail(panelEl,task,cloud.seat,async(key,value)=>{
+      if(saving)return;
+      const updated={...task,[key]:value};
+      if(await persist(updated)) {render();openDetails(id)}
+      else {closeSheet();await refreshCloud();render()}
+    },closeSheet);
     var box = el('div', 'menu-actions');
     renderDetailActions(box, task, false);
     panelEl.appendChild(box);
+    if(cloud)panelEl.appendChild(cloud.history(task,closeSheet));
 
     openSheet();
   }
 
   /* ---------- Подключение событий ---------- */
 
+  if(tools)setInterval(()=>{if(!document.hidden&&sheetEl.hidden&&tasks.some(t=>!t.done&&t.time))render()},60000);
   addBtn.addEventListener('click', function () {
+    if(saving)return;
     openEditor(null);
   });
 

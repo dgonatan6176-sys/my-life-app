@@ -30,8 +30,10 @@ jobs:
       - name: Assemble both sites without tests or database scripts
         run: |
           set -eu
-          mkdir -p site/staging/pilot
-          cp stable/{index.html,manifest.webmanifest,*.js,*.css,*.png} site/
+          mkdir -p site/staging/pilot site/test/pilot
+          cp stable/{index.html,manifest.webmanifest,*.js,*.css,*.png,manrope.ttf,manrope.txt} site/test/
+          cp stable/pilot/{planner.mjs,sync.js,ui.js} site/test/pilot/
+          printf '%s' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./test/"><a href="./test/">MODO TEST</a>' > site/index.html
           cp preview/{index.html,manifest.webmanifest,*.js,*.css,*.png,manrope.ttf,manrope.txt} site/staging/
           cp preview/pilot/{planner.mjs,sync.js,ui.js} site/staging/pilot/
           test -s site/index.html && test -s site/staging/auth.js

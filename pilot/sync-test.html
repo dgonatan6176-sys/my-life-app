@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>MODO Sync</title><pre id="report"></pre>
+<script type="module">
+import {connect} from './sync.js'
+let remote, lost=true, calls=0
+const ops=new Map()
+async function rpc(action,p){
+ if(action==='read')return remote?[structuredClone(remote)]:[]
+ calls++
+ if(ops.has(p.p_op))return ops.get(p.p_op)
+ if(p.p_base!==(remote?.version||0))throw Error('conflict')
+ remote={id:p.p_task,body:{...remote?.body,...p.p_patch},version:p.p_base+1,deleted_at:p.p_action==='delete'?'server-time':null,household:'pair'}
+ ops.set(p.p_op,remote.version)
+ if(lost){lost=false;throw Error('offline')}
+ return remote.version
+}
+const id=crypto.randomUUID()
+const open=client=>connect(client,rpc,id)
+const a=await open('a'),b=await open('b')
+let retry
+const first=async db=>(await db.list())[0]
+function ok(v,s){if(!v)throw Error(s);report.textContent+=s+' OK\n'}
+try{
+ await a.edit(null,{title:'Test',notes:'',category:'Дом',done:false,doneAt:0,due:'',createdAt:1},null,true)
+ await a.sync().catch(()=>{})
+ ok((await first(a)).flight,'lost reply')
+ a.close();retry=await open('a')
+ await retry.sync()
+ ok(remote.version===1&&calls===2&&!retry.pending(await first(retry)),'idempotent restart')
+ await b.sync()
+ let left=await first(retry),right=await first(b)
+ await retry.edit(left,{...left.body,title:'Left'})
+ await b.edit(right,{...right.body,due:'2026-12-31'})
+ await retry.sync();await b.sync();await retry.sync()
+ ok(remote.body.title==='Left'&&remote.body.due==='2026-12-31','merge')
+ left=await first(retry);right=await first(b)
+ await retry.edit(left,{...left.body,title:'One'})
+ await b.edit(right,{...right.body,title:'Two'})
+ await retry.sync();await b.sync()
+ const draft=await first(b)
+ ok(draft.conflict.body.title==='One'&&draft.body.title==='Two','conflict')
+ await b.edit(draft,draft.body,null,true,'local');await b.sync();await retry.sync()
+ ok((await first(retry)).body.title==='Two','choice')
+ left=await first(retry)
+ await retry.edit(left,left.body,'local-time');await retry.sync();await b.sync()
+ ok((await first(b)).deleted,'delete')
+ right=await first(b);await b.edit(right,right.body);await b.sync();await retry.sync()
+ ok(!(await first(retry)).deleted,'restore')
+ remote=null;await b.sync()
+ ok(!(await first(b)),'access revoked')
+ report.textContent+='PASS'
+}catch(e){report.textContent+='FAIL '+e.stack}
+finally{a.close();b.close();retry?.close();for(const user of ['a','b'])indexedDB.deleteDatabase('modo.cloud.tasks.1.'+JSON.stringify([user,id]))}
+</script>

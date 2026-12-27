@@ -1,7 +1,10 @@
-(function () {
+(async function () {
   'use strict';
 
-  var KEY = 'mylife.plants.v1';
+  var cloud = window.ModoGarden;
+  var repo = cloud || window.ModoData.repo('plants');
+  var guard = repo.guard;
+  var lastError = '';
   var NAME_MAX = 60;
   var NOTES_MAX = 2000;
   var NOTE_MAX = 500;
@@ -107,194 +110,35 @@
     return typeof value === 'string' ? value.trim().slice(0, max) : '';
   }
 
-  function normImage(image, name) {
-    if (image && image.kind === 'photo' && typeof image.data === 'string' && PHOTO_RE.test(image.data) && image.data.length <= PHOTO_MAX * 1.4) {
-      return { kind: 'photo', data: image.data };
-    }
-    if (image && image.kind === 'lib' && typeof image.id === 'string' && /^[a-z0-9:_-]{1,40}$/.test(image.id)) {
-      return { kind: 'lib', id: image.id, auto: image.auto === true };
-    }
-    var ref = Art.match(name);
-    return { kind: 'lib', id: ref.id, auto: true };
-  }
-
-  function normCare(list, withFert) {
-    var out = [];
-    if (!Array.isArray(list)) {
-      return out;
-    }
-    list.forEach(function (item) {
-      if (!item || typeof item !== 'object' || !isValidKey(item.date)) {
-        return;
-      }
-      var rec = {
-        id: typeof item.id === 'string' && item.id ? item.id : uid(),
-        date: item.date,
-        note: text(item.note, NOTE_MAX),
-        createdAt: typeof item.createdAt === 'number' && isFinite(item.createdAt) ? item.createdAt : 0
-      };
-      if (withFert) {
-        rec.fertilizer = text(item.fertilizer, FERT_MAX);
-      }
-      out.push(rec);
-    });
-    return out;
-  }
-
-  function normalize(item) {
-    var name = item && typeof item === 'object' ? text(item.name, NAME_MAX) : '';
-    if (!name || typeof item.id !== 'string' || !item.id) {
-      return null;
-    }
-    return {
-      id: item.id,
-      name: name,
-      notes: text(item.notes, NOTES_MAX),
-      image: normImage(item.image, name),
-      createdAt: typeof item.createdAt === 'number' && isFinite(item.createdAt) ? item.createdAt : 0,
-      waterings: normCare(item.waterings, false),
-      feedings: normCare(item.feedings, true)
-    };
-  }
-
-  /* ---------- Защита данных при чтении ---------- */
-
-  function hasOwn(obj, key) {
-    return Object.prototype.hasOwnProperty.call(obj, key);
-  }
-
-  // Строгое сравнение прочитанной записи с её нормализованным видом.
-  // Отсутствие необязательных полей (список optional) допустимо, любое другое отличие считается потерей.
-  function sameData(raw, norm, optional) {
-    if (raw === norm) {
-      return true;
-    }
-    if (typeof raw === 'string' && typeof norm === 'string' && raw.trim() === norm) {
-      return true; // отличие только в пробелах по краям: приложение само обрезает их при сохранении
-    }
-    var key;
-    if (Array.isArray(raw)) {
-      if (!Array.isArray(norm) || raw.length !== norm.length) {
+  var saving=false, refreshTicket=0;
+  async function persist(plant,remove) {
+    if(cloud){
+      if(saving)return false;
+      saving=true;
+      refreshTicket++;
+      panelEl.inert=true;
+      try{
+        plants=(await cloud.save(plant,remove)).items;
+        return true;
+      }catch(e){
+        lastError=e.message==='stale'?'Карточка изменилась. Закройте её и откройте снова.':'Не удалось сохранить на устройстве.';
         return false;
-      }
-      for (var i = 0; i < raw.length; i++) {
-        if (!sameData(raw[i], norm[i], optional)) {
-          return false;
-        }
-      }
-      return true;
+      }finally{saving=false;panelEl.inert=false;}
     }
-    if (raw && norm && typeof raw === 'object' && typeof norm === 'object' && !Array.isArray(norm)) {
-      for (key in raw) {
-        if (hasOwn(raw, key) && (!hasOwn(norm, key) || !sameData(raw[key], norm[key], optional))) {
-          return false;
-        }
-      }
-      for (key in norm) {
-        if (hasOwn(norm, key) && !hasOwn(raw, key) && optional.indexOf(key) === -1) {
-          return false;
-        }
-      }
-      return true;
-    }
-    return false;
+    var result = await repo.save(plants);
+    
+    if (!result.ok) lastError = window.ModoData.failureText(result);
+    return result.ok;
   }
 
-  // Читает хранилище, ничего в нём не меняя. problem: '' (всё прочитано полностью), 'read', 'json', 'type', 'records'.
-  function readStored() {
-    var raw = null;
-    try {
-      raw = localStorage.getItem(KEY);
-    } catch (e) {
-      return { list: [], problem: 'read', count: 0 };
-    }
-    if (raw === null || raw === '') {
-      return { list: [], problem: '', count: 0 };
-    }
-    var data;
-    try {
-      data = JSON.parse(raw);
-    } catch (e2) {
-      return { list: [], problem: 'json', count: 0 };
-    }
-    if (!Array.isArray(data)) {
-      return { list: [], problem: 'type', count: 0 };
-    }
-    var list = [];
-    var bad = 0;
-    data.forEach(function (item) {
-      var norm = normalize(item);
-      if (!norm) {
-        bad += 1;
-        return;
-      }
-      if (!sameData(item, norm, ['notes', 'image', 'createdAt', 'waterings', 'feedings', 'id', 'note', 'fertilizer', 'auto'])) {
-        bad += 1;
-      }
-      list.push(norm);
-    });
-    return { list: list, problem: bad > 0 ? 'records' : '', count: bad };
-  }
-
-  function applyGuard(result) {
-    if (guard.unlocked) {
-      guard.active = false;
-      return;
-    }
-    guard.active = result.problem !== '';
-    guard.problem = result.problem;
-    guard.count = result.count;
-  }
-
-  // Чтение без побочных эффектов (его использует и Главная)
-  function load() {
-    return readStored().list;
-  }
-
-  // Чтение для самого модуля: заодно включает или выключает защиту данных
-  function reload() {
-    var result = readStored();
-    applyGuard(result);
-    return result.list;
-  }
-
-  var guard = { active: false, problem: '', count: 0, unlocked: false };
-  var plants = reload();
-
-  function persist() {
-    if (guard.active) {
-      return false; // защита данных: запись запрещена, исходные данные не трогаем
-    }
-    var text = JSON.stringify(plants);
-    var previous = null;
-    var hadPrevious = false;
-    var wrote = false;
-    try {
-      previous = localStorage.getItem(KEY);
-      hadPrevious = true;
-    } catch (e0) {
-      hadPrevious = false;
-    }
-    try {
-      localStorage.setItem(KEY, text);
-      wrote = true;
-      if (localStorage.getItem(KEY) !== text) {
-        throw new Error('verify');
-      }
-      return true;
-    } catch (e) {
-      if (wrote && hadPrevious) {
-        try {
-          if (previous === null) {
-            localStorage.removeItem(KEY);
-          } else {
-            localStorage.setItem(KEY, previous);
-          }
-        } catch (e2) {
-          // вернуть прежнее значение не удалось: больше сделать нечего
-        }
-      }
-      return false;
+  var plants = (await repo.read()).items;
+  if(cloud){
+    const previous=await window.ModoData.view('plants');
+    if(previous.items?.length){
+      const link=el('a','card-text','На устройстве · '+previous.items.length+' · Открыть для копирования');
+      link.href='?plants=local';
+      link.style.cssText='display:block;color:inherit;padding:12px 0;overflow-wrap:anywhere';
+      listEl.before(link);
     }
   }
 
@@ -316,7 +160,7 @@
   var GUARD_SAVE_ERROR = 'Изменение не сохранено: данные этого раздела прочитаны не полностью, поэтому запись временно запрещена, чтобы их не потерять. Сохранённые данные не изменены.';
 
   function failText() {
-    return guard.active ? GUARD_SAVE_ERROR : STORAGE_ERROR;
+    return guard.active ? GUARD_SAVE_ERROR : (lastError || STORAGE_ERROR);
   }
 
   function problemText() {
@@ -340,8 +184,7 @@
   }
 
   function unlockGuard() {
-    guard.unlocked = true;
-    guard.active = false;
+    repo.unlock();
 
     closeSheet();
     render();
@@ -376,8 +219,8 @@
     openSheet();
   }
 
-  function recheck() {
-    plants = reload();
+  async function recheck() {
+    plants = (await repo.read()).items;
     render();
   }
 
@@ -534,8 +377,10 @@
   }
 
   function closeSheet() {
+    if(saving)return;
     sheetEl.hidden = true;
     panelEl.textContent = '';
+    if(cloud)refreshFromStorage();
   }
 
   function buildHeader(title, subtitle) {
@@ -687,6 +532,104 @@
   /* ---------- История ---------- */
 
   // Строка истории; удаление записи в два нажатия, чтобы не стереть случайно
+  function removeCareButton(plant,kind,rec,onChanged){
+    const list=kind==='water'?plant.waterings:plant.feedings;
+      var del = el('button', 'icon-btn pc-hist-del');
+      del.type = 'button';
+      del.innerHTML = ICON_CLOSE;
+      del.setAttribute('aria-label', 'Удалить: ' + (kind==='water'?'полив':'подкормка') + ' за ' + longDate(rec.date));
+      var armed = false;
+      var timer = null;
+      del.addEventListener('click', async function () {
+        if(saving)return;
+        if (!armed) {
+          armed = true;
+          del.classList.add('is-armed');
+          del.textContent = 'Удалить?';
+          timer = setTimeout(function () {
+            armed = false;
+            del.classList.remove('is-armed');
+            del.innerHTML = ICON_CLOSE;
+          }, 3500);
+          return;
+        }
+        clearTimeout(timer);
+        del.disabled=true;
+        var index = list.indexOf(rec);
+        if (index !== -1) {
+          list.splice(index, 1);
+        }
+        if (!(await persist(plant))) {
+          if (index !== -1) {
+            list.splice(index, 0, rec); // запись возвращается на то же место того же списка
+          }
+          del.disabled=false;armed=false;del.classList.remove('is-armed');del.innerHTML=ICON_CLOSE;
+          toast(failText());
+          return;
+        }
+        render();
+        toast('Запись удалена');
+        onChanged();
+      });
+
+    return del;
+  }
+
+  function careGlyph(key){
+    const paths={
+      water:'M12 3C10 7 5 11 5 15a7 7 0 0 0 14 0c0-4-5-8-7-12ZM8.5 15q0 2 2 3',
+      feed:'M5 17C2 7 12 6 20 4c1 12-4 18-13 15M3 22l12-11',
+      manage:'M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z',
+      links:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
+      history:'M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l4 2'
+    };
+    const node=el('span','bot-symbol '+key);
+    node.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[key]+'"/></svg>';
+    return node;
+  }
+
+  function careJournal(plant,state,refresh){
+    const root=el('section','bot-log');
+    const header=el('div','bot-title');
+    const entries=[...plant.waterings.map(rec=>({kind:'water',rec})),...plant.feedings.map(rec=>({kind:'feed',rec}))];
+    entries.sort((a,b)=>b.rec.date.localeCompare(a.rec.date)||b.rec.createdAt-a.rec.createdAt);
+    header.append(el('h3','','Журнал ухода'),el('span','',String(entries.length)));
+    const filters=el('div','bot-filters'),body=el('div','bot-days');
+    function draw(){
+      for(const button of filters.children)button.setAttribute('aria-pressed',String(button.dataset.kind===state.filter));
+      const days=new Map();
+      for(const {kind,rec} of entries){
+        if(state.filter!=='all'&&state.filter!==kind)continue;
+        if(!days.has(rec.date))days.set(rec.date,[]);
+        days.get(rec.date).push({kind,rec});
+      }
+      body.replaceChildren();
+      if(!days.size)body.append(el('p','bot-empty',state.filter==='all'?'Здесь появятся записи о поливе и подкормке.':state.filter==='water'?'Поливов пока нет':'Подкормок пока нет'));
+      for(const [date,items] of [...days].slice(0,state.limit)){
+        const block=el('div','bot-date');
+        const label=el('time','',date===todayKey()?'Сегодня':longDate(date));
+        label.dateTime=date;block.append(label);
+        for(const {kind,rec} of items){
+          const row=el('div','bot-event'),info=el('div','bot-info');
+          info.append(el('span','',kind==='water'?'Полив':'Подкормка'));
+          if(kind==='feed'&&rec.fertilizer)info.append(el('small','',rec.fertilizer));
+          if(rec.note)info.append(el('small','',rec.note));
+          row.append(careGlyph(kind),info,removeCareButton(plant,kind,rec,refresh));
+          block.append(row);
+        }
+        body.append(block);
+      }
+      if(days.size>state.limit)body.append(makeButton('Показать ещё','bot-more',()=>{state.limit+=7;draw()}));
+    }
+    for(const [kind,name] of [['all','Все'],['water','Поливы'],['feed','Подкормки']]){
+      const b=makeButton(name,'',()=>{state.filter=kind;state.limit=3;draw()});
+      b.dataset.kind=kind;filters.append(b);
+    }
+    root.append(header);
+    if(entries.length)root.append(filters);
+    root.append(body);draw();return root;
+  }
+
   function buildHistory(plant, kind, onChanged, limited) {
     var box = el('div', 'pc-hist');
     var list = kind === 'water' ? plant.waterings : plant.feedings;
@@ -710,40 +653,7 @@
       }
       row.appendChild(info);
 
-      var del = el('button', 'icon-btn pc-hist-del');
-      del.type = 'button';
-      del.innerHTML = ICON_CLOSE;
-      del.setAttribute('aria-label', 'Удалить запись от ' + longDate(rec.date));
-      var armed = false;
-      var timer = null;
-      del.addEventListener('click', function () {
-        if (!armed) {
-          armed = true;
-          del.classList.add('is-armed');
-          del.textContent = 'Удалить?';
-          timer = setTimeout(function () {
-            armed = false;
-            del.classList.remove('is-armed');
-            del.innerHTML = ICON_CLOSE;
-          }, 3500);
-          return;
-        }
-        clearTimeout(timer);
-        var index = list.indexOf(rec);
-        if (index !== -1) {
-          list.splice(index, 1);
-        }
-        if (!persist()) {
-          if (index !== -1) {
-            list.splice(index, 0, rec); // запись возвращается на то же место того же списка
-          }
-          toast(failText());
-          return;
-        }
-        render();
-        toast('Запись удалена');
-        onChanged();
-      });
+      var del = removeCareButton(plant,kind,rec,onChanged);
       row.appendChild(del);
       box.appendChild(row);
     });
@@ -823,7 +733,7 @@
     actions.appendChild(submit);
     form.appendChild(actions);
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var rec = {
         id: uid(),
@@ -836,7 +746,7 @@
         rec.fertilizer = text(fert.value, FERT_MAX);
       }
       list.push(rec);
-      if (!persist()) {
+      if (!(await persist(plant))) {
         list.pop();
         error.textContent = failText();
         error.hidden = false;
@@ -863,7 +773,7 @@
 
   /* ---------- Карточка растения ---------- */
 
-  function openDetail(plantId) {
+  function openDetail(plantId,state={filter:'all',limit:3}) {
     var plant = getPlant(plantId);
     if (!plant) {
       closeSheet();
@@ -872,18 +782,38 @@
     var today = todayKey();
 
     panelEl.textContent = '';
-    panelEl.appendChild(buildHeader(plant.name, statusText(plant, today)));
+    const detail=el('div','bot-detail');
+    panelEl.append(detail);
+    const heading=buildHeader(plant.name,'');
+    detail.append(heading);
 
     var hero = el('div', 'plant-hero');
     renderImage(hero, plant);
-    panelEl.appendChild(hero);
-
-    if (plant.notes) {
-      panelEl.appendChild(el('p', 'task-notes pc-notes', plant.notes));
+    heading.prepend(hero);
+    const stats=el('div','bot-stats');
+    for(const [kind,label,records] of [['water','Полив',plant.waterings],['feed','Подкормка',plant.feedings]]){
+      const cell=el('div','bot-stat'),texts=el('div',''),last=lastDate(records);
+      texts.append(el('small','',label),el('span','',last===today?'Сегодня':last?shortDate(last):'Нет записей'));
+      cell.append(careGlyph(kind),texts);stats.append(cell);
+    }
+    detail.append(stats);
+    if(cloud&&plant.reminder){
+      var reminderBox=el('div','plant-reminder');
+      reminderBox.append(el('p','',longDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
+      reminderBox.append(makeButton('Готово','chip',async function(){
+        const updated={...plant,reminder:'',reminderText:''};
+        if(await persist(updated)){render();openDetail(plant.id);}
+        else toast(failText());
+      }));
+      detail.appendChild(reminderBox);
     }
 
-    panelEl.appendChild(buildCalendar({ plant: plant, show: ['water', 'feed'], selectable: false, state: null }));
-    panelEl.appendChild(buildLegend(['water', 'feed']));
+    if (plant.notes) {
+      detail.appendChild(el('p', 'task-notes pc-notes', plant.notes));
+    }
+
+    detail.appendChild(buildCalendar({ plant: plant, show: ['water', 'feed'], selectable: false, state: null }));
+    detail.appendChild(buildLegend(['water', 'feed']));
 
     var care = el('div', 'sheet-actions pc-care');
     care.appendChild(makeButton('Полить', 'btn btn-primary', function () {
@@ -892,7 +822,9 @@
     care.appendChild(makeButton('Удобрить', 'btn btn-secondary', function () {
       openCare('feed', plantId, 'detail');
     }));
-    panelEl.appendChild(care);
+    care.children[0].prepend(careGlyph('water'));
+    care.children[1].prepend(careGlyph('feed'));
+    detail.appendChild(care);
 
     var manage = el('div', 'sheet-actions pc-manage');
     manage.appendChild(makeButton('Редактировать', 'btn btn-secondary', function () {
@@ -901,15 +833,43 @@
     manage.appendChild(makeButton('Удалить', 'btn btn-danger-soft', function () {
       openDelete(plantId);
     }));
-    panelEl.appendChild(manage);
-
-    var refresh = function () {
-      openDetail(plantId);
-    };
-    panelEl.appendChild(el('h3', 'pc-section', 'Поливы'));
-    panelEl.appendChild(buildHistory(plant, 'water', refresh, true));
-    panelEl.appendChild(el('h3', 'pc-section', 'Подкормки'));
-    panelEl.appendChild(buildHistory(plant, 'feed', refresh, true));
+    var options = el('details', 'quiet-fold');
+    options.appendChild(el('summary', '', 'Управление растением'));
+    options.appendChild(manage);
+    if(!cloud && window.ModoPlantCopy){
+      const copy=makeButton('Скопировать в растения','btn btn-secondary',async()=>{
+        if(!confirm('Скопировать растение с фото, заметками и уходом в Cup? Оригинал останется на устройстве.'))return;
+        copy.disabled=true;
+        try{
+          const {rpc,model}=window.ModoPlantCopy;
+          const seed=JSON.stringify([window.ModoAccount,plant.id,plant.createdAt]);
+          const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed));
+          const hex=[...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('');
+          const key=hex.slice(0,32);
+          const versions=await rpc('read',{p_task:key});
+          if(versions.length){toast('Карточка уже скопирована. Проверьте растения и корзину.');return;}
+          await rpc('write',{p_action:'create',p_task:key,p_op:hex.slice(32),p_patch:model.encode(plant),p_base:0,p_shared:false});
+          toast('Копия сохранена в растениях');
+        }catch(e){
+          toast(e.message==='conflict'||e.message==='operation mismatch'?'Копия уже существует':'Не удалось подтвердить копирование. Проверьте соединение и список растений.');
+        }finally{copy.disabled=false;}
+      });
+      options.appendChild(copy);
+    }
+    function refresh(){
+      const top=sheetEl.scrollTop,inside=panelEl.scrollTop;
+      openDetail(plantId,state);
+      sheetEl.scrollTop=top;panelEl.scrollTop=inside;
+    }
+    detail.append(careJournal(plant,state,refresh));
+    const tools=el('div','bot-tools');
+    tools.append(options);
+    if(cloud)tools.append(cloud.history(plant,closeSheet));
+    for(const summary of tools.querySelectorAll('summary')){
+      const fold=summary.parentElement;
+      summary.prepend(careGlyph(fold===options?'manage':fold.classList.contains('record-links')?'links':'history'));
+    }
+    detail.append(tools);
 
     openSheet();
     sheetEl.scrollTop = 0;
@@ -929,6 +889,7 @@
     var w = plant.waterings.length;
     var f = plant.feedings.length;
     panelEl.appendChild(el('p', 'confirm-text',
+      cloud?'Растение, фото и история ухода переместятся в корзину. Карточку можно восстановить.':
       'Растение будет удалено вместе со всей историей ухода: ' +
       w + ' ' + plural(w, 'полив', 'полива', 'поливов') + ' и ' +
       f + ' ' + plural(f, 'подкормка', 'подкормки', 'подкормок') + '. Отменить это нельзя.'));
@@ -937,12 +898,12 @@
     actions.appendChild(makeButton('Отмена', 'btn btn-secondary', function () {
       openDetail(plantId);
     }));
-    actions.appendChild(makeButton('Удалить', 'btn btn-danger', function () {
+    actions.appendChild(makeButton('Удалить', 'btn btn-danger', async function () {
       var snapshot = clone(plants);
       plants = plants.filter(function (p) {
         return p.id !== plantId;
       });
-      if (!persist()) {
+      if (!(await persist(plant,true))) {
         plants = snapshot;
         toast(failText());
         return;
@@ -986,6 +947,17 @@
 
     form.appendChild(name);
     form.appendChild(nameError);
+    if(cloud&&!plant){
+      var access=el('select','field field-select');
+      access.setAttribute('aria-label','Доступ к растению');
+      access.add(new Option('Личное · только я','private'));
+      access.add(new Option('Общее · для семьи','shared'));
+      if(!window.ModoSolo)form.appendChild(access);
+      var notice=el('p','card-text','Оба участника увидят фото, заметки и историю и смогут менять карточку.');
+      notice.hidden=true;
+      access.onchange=()=>{notice.hidden=access.value!=='shared';};
+      form.appendChild(notice);
+    }
 
     form.appendChild(el('label', 'field-label', 'Изображение'));
 
@@ -1125,14 +1097,29 @@
       });
     });
 
-    form.appendChild(el('label', 'field-label', 'Общие заметки'));
+    form.appendChild(el('label', 'field-label', 'Заметки'));
     var notes = el('textarea', 'field field-area');
     notes.maxLength = NOTES_MAX;
     notes.rows = 3;
     notes.placeholder = 'Свет, грунт, особенности ухода (необязательно)';
     notes.value = plant ? plant.notes : '';
-    notes.setAttribute('aria-label', 'Общие заметки');
+    notes.setAttribute('aria-label', 'Заметки');
     form.appendChild(notes);
+    if(cloud){
+      var reminder=el('input','field field-date');
+      reminder.type='date';reminder.value=plant?.reminder||'';
+      reminder.setAttribute('aria-label','Дата напоминания');
+      var reminderText=el('input','field');
+      reminderText.placeholder='Например, пересадить';reminderText.maxLength=120;
+      reminderText.value=plant?.reminderText||'';
+      reminderText.setAttribute('aria-label','О чём напомнить');
+      reminderText.hidden=!reminder.value;
+      reminder.onchange=()=>{reminderText.hidden=!reminder.value;};
+      var fold=el('details','quiet-fold');
+      fold.open=!!reminder.value;
+      fold.append(el('summary','','Напоминание'),el('p','card-text','Один раз в приложении, без автоматического повтора.'),reminder,reminderText);
+      form.appendChild(fold);
+    }
 
     var saveError = el('p', 'field-error');
     saveError.hidden = true;
@@ -1151,7 +1138,7 @@
     actions.appendChild(submit);
     form.appendChild(actions);
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
       var value = text(name.value, NAME_MAX);
       if (!value) {
@@ -1181,7 +1168,12 @@
         };
         plants.push(target);
       }
-      if (!persist()) {
+      if(cloud){
+        target.scope=plant?plant.scope:access.value;
+        target.reminder=reminder.value;
+        target.reminderText=reminder.value?text(reminderText.value,120):'';
+      }
+      if (!(await persist(target))) {
         plants = snapshot;
         saveError.textContent = failText();
         saveError.hidden = false;
@@ -1219,6 +1211,10 @@
 
     var info = el('span', 'plant-info');
     info.appendChild(el('span', 'plant-name', plant.name));
+    if(cloud){
+
+      if(plant.reminder)info.appendChild(el('span','plant-status'+(plant.reminder<=today?' plant-due':''),shortDate(plant.reminder)+' · '+(plant.reminderText||'Уход')));
+    }
     var watered = wateredOn(plant, today);
     info.appendChild(el('span', 'plant-status' + (watered ? ' is-ok' : ''), statusText(plant, today)));
     var lastFeed = lastDate(plant.feedings);
@@ -1273,9 +1269,12 @@
     openEditor(null);
   });
 
-  function refreshFromStorage() {
-    if (sheetEl.hidden) {
-      plants = reload();
+  async function refreshFromStorage() {
+    if (sheetEl.hidden && !saving) {
+      const ticket=++refreshTicket;
+      const result=await repo.read();
+      if(ticket!==refreshTicket||!sheetEl.hidden||saving)return;
+      plants=result.items;
       render();
     }
   }
@@ -1286,6 +1285,17 @@
     }
   });
   window.addEventListener('pageshow', refreshFromStorage);
+  if(cloud){
+    window.addEventListener('modo-plants-change',refreshFromStorage);
+    document.querySelector('[data-tab="plants"]').addEventListener('click',refreshFromStorage);
+    var reminderDay=todayKey();
+    setInterval(function(){
+      if(document.hidden||reminderDay===todayKey())return;
+      reminderDay=todayKey();
+      refreshFromStorage();
+      window.dispatchEvent(new Event('modo-plants-day'));
+    },60000);
+  }
 
   function goToPlants() {
     var tab = document.querySelector('.tab[data-tab="plants"]');
@@ -1296,19 +1306,19 @@
 
   // Небольшой интерфейс для Главной: чтение (без записи) и открытие карточки
   window.ModoPlants = {
-    read: load,
+    read: async function () { return (await repo.view()).items; },
     isWateredOn: wateredOn,
     renderImage: renderImage,
     todayKey: todayKey,
-    openCard: function (id) {
+    openCard: async function (id) {
       goToPlants();
-      plants = reload();
+      plants = (await repo.read()).items;
       render();
       openDetail(id);
     },
-    openAdd: function () {
+    openAdd: async function () {
       goToPlants();
-      plants = reload();
+      plants = (await repo.read()).items;
       render();
       openEditor(null);
     }

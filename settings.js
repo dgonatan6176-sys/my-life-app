@@ -2,22 +2,30 @@
   'use strict';
 
   var APP_ID = 'my-life-app';
-  var APP_NAME = 'MODO';
-  var APP_VERSION = '1.3.0';
+  var APP_NAME = 'Cup';
+  var APP_VERSION = '2.0.0';
   var FORMAT_VERSION = 2; // формат, в котором приложение создаёт копию; читаются форматы 1 и 2
   var SCHEMA_VERSION = 1; // версия схемы записей каждого раздела
 
-  var KEY_HABITS = 'mylife.habits.v1';
-  var KEY_PLANNER = 'mylife.planner.v1';
-  var KEY_FINANCE = 'mylife.finance.v1';
-  var KEY_PROFILE = 'mylife.profile.v1';
-  var KEY_PLANTS = 'mylife.plants.v1';
+  var dal = window.ModoData;
+  var storage = dal.backup;
+  var profileRepo = dal.repo('profile');
+  function validSection(section, value) {
+    var entry = dal.sections.find(function (item) { return item.key === section.key; });
+    return !!entry && dal.repo(entry.name).validate(value).ok;
+  }
+
+  var KEY_HABITS = dal.keys.habits;
+  var KEY_PLANNER = dal.keys.planner;
+  var KEY_FINANCE = dal.keys.finance;
+  var KEY_PROFILE = dal.keys.profile;
+  var KEY_PLANTS = dal.keys.plants;
 
   var NAME_MAX = 40;
   var MAX_FILE = 5 * 1024 * 1024; // больше, чем помещается в память браузера для данных сайта
   var MAX_ITEMS = 50000;
   var MAX_KOP = 99999999999;
-  var FLASH_KEY = 'mylife.flash'; // только sessionStorage: короткое сообщение после импорта
+  var FLASH_KEY = 'test.mylife.flash.' + (window.ModoAccount || ''); // только sessionStorage: короткое сообщение после импорта
   var KEY_IMPORT = 'mylife.import.v1'; // журнал: признак незавершённого импорта (не входит в копию)
   var KEY_META = 'mylife.meta.v1'; // даты последнего экспорта и проверки копии (не входит в копию)
   var EMERGENCY_APP = 'my-life-app-emergency'; // отдельный идентификатор: обычный импорт такой файл отвергает
@@ -25,21 +33,20 @@
      профиль, растения вместе с фотографиями и историей, они лежат внутри своих ключей) плюс два служебных
      ключа, журнал импорта и даты копий. Прочие ключи, даже начинающиеся с «mylife.», в файл не попадают:
      в нём только их имена (otherKeys), без значений. */
-  var REMIND_DAYS = 14; // через сколько дней без новой копии показывать напоминание
+  var REMIND_DAYS = 7; // через сколько дней без новой копии показывать напоминание
 
   var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
   var ICON_CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
   var ICON_PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.6-3.6 3.4-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg>';
 
-  var profileEl = document.getElementById('set-profile');
   var backupEl = document.getElementById('set-backup');
   var aboutEl = document.getElementById('set-about');
   var fileInput = document.getElementById('import-file');
   var sheetEl = document.getElementById('sheet');
   var panelEl = document.getElementById('sheet-panel');
 
-  if (!profileEl || !backupEl || !aboutEl || !fileInput || !sheetEl || !panelEl) {
+  if (!backupEl || !aboutEl || !fileInput || !sheetEl || !panelEl) {
     return;
   }
 
@@ -283,7 +290,7 @@
 
   function readRaw(key) {
     try {
-      return localStorage.getItem(key);
+      return storage.get(key);
     } catch (e) {
       return null;
     }
@@ -292,7 +299,7 @@
   // Отличает «ключа нет» (value === null) от «прочитать не удалось» (ok === false)
   function readRawStrict(key) {
     try {
-      return { ok: true, value: localStorage.getItem(key), error: '' };
+      return { ok: true, value: storage.get(key), error: '' };
     } catch (e) {
       return { ok: false, value: null, error: (e && e.name) || 'Error' };
     }
@@ -300,8 +307,9 @@
 
   function writeJson(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
-      return true;
+      var json = JSON.stringify(value);
+      storage.set(key, json);
+      return storage.get(key) === json;
     } catch (e) {
       return false;
     }
@@ -480,7 +488,7 @@
     return names.slice(0, 3).map(function (n) { return '«' + short(n) + '»'; }).join(', ') + (names.length > 3 ? ' и ещё ' + (names.length - 3) : '');
   }
 
-  function inspectSection(section) {
+  function inspectSection(section, snapshot) {
     var out = { key: section.key, label: section.label, kind: 'ok', reasons: [] };
     var state = readRawStrict(section.key);
     if (!state.ok) {
@@ -489,6 +497,7 @@
       return out;
     }
     if (state.value === null) {
+      if (snapshot) snapshot[section.key] = section.empty();
       out.kind = 'absent';
       return out;
     }
@@ -509,6 +518,7 @@
     var found = { dropped: 0, duplicates: 0, unknown: {}, replaced: {} };
     try {
       var clean = section.check(parsed, { errors: [] });
+      if (!validSection(section, clean)) throw new Error('Invalid section');
       if (wantList) {
         compareList(parsed, clean, found);
       } else {
@@ -536,6 +546,7 @@
     } else if (wantList && parsed.length === 0) {
       out.kind = 'empty';
     }
+    if (snapshot && !isProblemKind(out.kind)) snapshot[section.key] = clean;
     return out;
   }
 
@@ -544,12 +555,12 @@
   }
 
   // Разделы, которые нельзя выгрузить без потери информации (пустой список - всё в порядке)
-  function dataProblems() {
+  function dataProblems(snapshot) {
     var problems = [];
     REGISTRY.forEach(function (section) {
       var result;
       try {
-        result = inspectSection(section);
+        result = inspectSection(section, snapshot);
       } catch (e) {
         result = { key: section.key, label: section.label, kind: 'unverifiable', reasons: ['не удалось полностью проверить данные'] };
       }
@@ -663,86 +674,6 @@
     return head;
   }
 
-  /* ---------- Профиль ---------- */
-
-  function loadName() {
-    return readCurrentData()[KEY_PROFILE].name;
-  }
-
-  function renderProfile() {
-    profileEl.textContent = '';
-    profileEl.appendChild(el('p', 'card-title', 'Мой профиль'));
-
-    var head = el('div', 'profile-head');
-    var avatar = el('div', 'avatar');
-    var texts = el('div', 'profile-texts');
-    var nameEl = el('p', 'profile-name');
-    texts.appendChild(nameEl);
-    texts.appendChild(el('p', 'profile-sub', 'Хранится только на этом iPhone'));
-    head.appendChild(avatar);
-    head.appendChild(texts);
-    profileEl.appendChild(head);
-
-    function showName(name) {
-      if (name) {
-        nameEl.textContent = name;
-        nameEl.classList.remove('is-empty');
-        avatar.textContent = Array.from(name)[0].toUpperCase();
-      } else {
-        nameEl.textContent = 'Имя не указано';
-        nameEl.classList.add('is-empty');
-        avatar.innerHTML = ICON_PERSON;
-      }
-    }
-
-    var form = el('form', 'set-form');
-    form.noValidate = true;
-    var label = el('label', 'field-label', 'Ваше имя');
-    label.setAttribute('for', 'profile-name-input');
-    var input = el('input', 'field');
-    input.id = 'profile-name-input';
-    input.type = 'text';
-    input.maxLength = NAME_MAX;
-    input.placeholder = 'Как к вам обращаться';
-    input.autocomplete = 'off';
-    input.setAttribute('autocapitalize', 'words');
-    input.setAttribute('enterkeyhint', 'done');
-    var status = el('p', 'set-status');
-    status.setAttribute('role', 'status');
-    var submit = el('button', 'btn btn-primary set-save', 'Сохранить имя');
-    submit.type = 'submit';
-
-    var current = loadName();
-    input.value = current;
-    showName(current);
-
-    input.addEventListener('input', function () {
-      status.textContent = '';
-      status.className = 'set-status';
-    });
-
-    form.addEventListener('submit', function (event) {
-      event.preventDefault();
-      var value = input.value.replace(/\s+/g, ' ').trim();
-      if (writeJson(KEY_PROFILE, { name: value })) {
-        input.value = value;
-        showName(value);
-        status.textContent = value ? 'Имя сохранено' : 'Имя удалено';
-        status.className = 'set-status is-ok';
-      } else {
-        status.textContent = 'Не удалось сохранить: браузер не разрешает хранить данные';
-        status.className = 'set-status is-error';
-      }
-      input.blur();
-    });
-
-    form.appendChild(label);
-    form.appendChild(input);
-    form.appendChild(status);
-    form.appendChild(submit);
-    profileEl.appendChild(form);
-  }
-
   /* ---------- Резервная копия: экспорт ---------- */
 
   var backupStatusEl = null;
@@ -821,8 +752,7 @@
     return Array.isArray(value) ? value.length : 1;
   }
 
-  function buildBackup() {
-    var data = readCurrentData();
+  function buildBackup(data) {
     var sections = {};
     REGISTRY.forEach(function (section) {
       sections[section.key] = { schema: SCHEMA_VERSION, count: countOf(data[section.key]), data: data[section.key] };
@@ -919,8 +849,9 @@
   function otherAppKeys(known) {
     try {
       var names = [];
-      for (var i = 0; i < localStorage.length; i += 1) {
-        var name = localStorage.key(i);
+      var keys = storage.keys();
+      for (var i = 0; i < keys.length; i += 1) {
+        var name = keys[i];
         if (typeof name === 'string' && name.indexOf('mylife.') === 0 && known.indexOf(name) === -1) {
           names.push(name);
         }
@@ -951,8 +882,8 @@
       // Без журнала копия создаётся из-за данных, которые не удалось проверить: прежняя формулировка про импорт была бы неверной
       status: summary.state === 'unreadable' ? 'journal-unreadable' : (summary.state === 'present' ? 'incomplete-import-possible' : 'data-problems'),
       warning: summary.state === 'absent' ?
-        'Аварийная копия: часть данных повреждена или не прошла проверку, поэтому обычная копия не создавалась. Это не резервная копия приложения MODO, обычный импорт её не принимает.' :
-        'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения MODO, обычный импорт её не принимает.',
+        'Аварийная копия: часть данных повреждена или не прошла проверку, поэтому обычная копия не создавалась. Это не резервная копия приложения Cup, обычный импорт её не принимает.' :
+        'Аварийная копия: данные могут быть неполными или смешанными из-за прерванного импорта. Это не резервная копия приложения Cup, обычный импорт её не принимает.',
       appVersion: APP_VERSION,
       createdAt: new Date().toISOString(),
       journal: body.journal,
@@ -1039,7 +970,8 @@
     }
     // Если какой-то раздел нельзя выгрузить без потери информации, обычную копию не создаём:
     // файл не формируется, дата экспорта не пишется, данные не меняются
-    var problems = dataProblems();
+    var snapshot = {};
+    var problems = dataProblems(snapshot);
     if (problems.length > 0) {
       say('Резервная копия не создана. ' + problemsSentence(problems) + ' Исходные данные не изменены. Можно сохранить аварийную копию.', 'error');
       renderBackupInfo();
@@ -1047,8 +979,12 @@
     }
     var name = 'my-life-backup-' + dateKey(new Date()) + '.json';
     try {
-      backup = buildBackup();
-      json = JSON.stringify(backup, null, 2);
+      backup = buildBackup(snapshot);
+      json = JSON.stringify(backup);
+      if (new Blob([json]).size > MAX_FILE) {
+        say('Копия превышает 5 МБ. Восстановить такой файл нельзя. Данные не изменены.', 'error');
+        return;
+      }
     } catch (e) {
       say('Не удалось подготовить файл.', 'error');
       return;
@@ -1252,6 +1188,9 @@
         return;
       }
       clean[section.key] = section.check(rawData[section.key], ctx);
+      if (!ctx.errors.length && !validSection(section, clean[section.key])) {
+        ctx.errors.push('Раздел «' + section.label + '» не прошёл проверку.');
+      }
     });
     Object.keys(rawData).forEach(function (key) {
       if (!known[key]) {
@@ -1290,7 +1229,7 @@
     var keys = [];
     try {
       REGISTRY.forEach(function (section) {
-        previous[section.key] = localStorage.getItem(section.key);
+        previous[section.key] = storage.get(section.key);
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
           keys.push(section.key);
         }
@@ -1305,13 +1244,18 @@
     }
 
     var written = {};
+    var expected = {};
     try {
       REGISTRY.forEach(function (section) {
         // Раздел, которого нет в файле (старая копия или пропущенный), не трогаем: текущие данные остаются
         if (Object.prototype.hasOwnProperty.call(clean, section.key)) {
-          localStorage.setItem(section.key, JSON.stringify(clean[section.key]));
+          expected[section.key] = JSON.stringify(clean[section.key]);
           written[section.key] = true;
+          storage.set(section.key, expected[section.key]);
         }
+      });
+      keys.forEach(function (key) {
+        if (storage.get(key) !== expected[key]) throw new Error('Import verification failed');
       });
     } catch (e) {
       // Автоматический откат пойманной ошибки: возвращаем прежние значения тех разделов, которые уже
@@ -1319,14 +1263,14 @@
       var restored = true;
       REGISTRY.forEach(function (section) {
         try {
-          if (written[section.key]) {
+          if (written[section.key] && storage.get(section.key) !== previous[section.key]) {
             if (previous[section.key] === null) {
-              localStorage.removeItem(section.key);
+              storage.remove(section.key);
             } else {
-              localStorage.setItem(section.key, previous[section.key]);
+              storage.set(section.key, previous[section.key]);
             }
           }
-          if (localStorage.getItem(section.key) !== previous[section.key]) {
+          if (storage.get(section.key) !== previous[section.key]) {
             restored = false;
           }
         } catch (e2) {
@@ -1337,18 +1281,19 @@
         return 'failed';
       }
       try {
-        localStorage.removeItem(KEY_IMPORT);
+        storage.remove(KEY_IMPORT);
       } catch (e3) {
         /* журнал останется: при следующем запуске приложение предложит проверить данные */
       }
       return 'rolled-back';
     }
 
-    // Успех: журнал снимаем в последнюю очередь
+    // Подтверждаем завершение только после снятия журнала.
     try {
-      localStorage.removeItem(KEY_IMPORT);
+      storage.remove(KEY_IMPORT);
+      if (storage.get(KEY_IMPORT) !== null) return "pending";
     } catch (e4) {
-      /* журнал останется: при следующем запуске будет лишнее предупреждение, данные при этом целы */
+      return "pending";
     }
     return 'ok';
   }
@@ -1379,10 +1324,10 @@
     try {
       required.forEach(function (key) {
         expected[key] = JSON.stringify(clean[key]);
-        localStorage.setItem(key, expected[key]);
+        storage.set(key, expected[key]);
       });
       required.forEach(function (key) {
-        if (localStorage.getItem(key) !== expected[key]) {
+        if (storage.get(key) !== expected[key]) {
           throw new Error('verify');
         }
       });
@@ -1390,7 +1335,7 @@
       return 'failed';
     }
     try {
-      localStorage.removeItem(KEY_IMPORT);
+      storage.remove(KEY_IMPORT);
     } catch (e2) {
       return 'journal-stuck';
     }
@@ -1483,7 +1428,6 @@
     if (now.plants > 0 || incoming.plants > 0) {
       table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
     }
-    table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
     panelEl.appendChild(table);
 
     if (parsed.missing.length > 0) {
@@ -1521,6 +1465,7 @@
           outcome === 'blocked' ? (isJournalUnreadable() ?
             'Импорт не начат: не удаётся прочитать журнал прерванного импорта (безопасный режим). Данные и журнал не изменены. Перезапустите приложение.' :
             'Импорт не начат: найдено незавершённое восстановление. Данные и журнал не изменены. Сначала завершите восстановление из файла в «Настройках».') :
+          outcome === 'pending' ? 'Данные записаны, но завершение импорта не подтверждено. Перезапустите приложение и проверьте журнал восстановления.' :
           outcome === 'not-started' ? 'Импорт не начат: не удалось сделать служебную запись (возможно, не хватает места). Ваши данные не изменены.' :
           outcome === 'rolled-back' ? 'Не удалось записать данные: в памяти браузера не хватает места или запись запрещена. Прежние данные восстановлены.' :
           'Не удалось записать данные и не удалось полностью вернуть прежние. Часть данных может быть новой, а часть прежней. Журнал сохранён: завершите восстановление из файла в «Настройках».'
@@ -1698,7 +1643,6 @@
     table.appendChild(cmpRow('Задачи', now.tasks, incoming.tasks));
     table.appendChild(cmpRow('Операции', now.ops, incoming.ops));
     table.appendChild(cmpRow('Растения', now.plants, parsed.missing.length ? '—' : incoming.plants));
-    table.appendChild(cmpRow('Имя', now.name || '—', incoming.name || '—'));
     panelEl.appendChild(table);
 
     if (parsed.missing.length > 0) {
@@ -1800,7 +1744,7 @@
     backupEl.appendChild(el('p', 'card-title', 'Резервная копия'));
     journalEl = el('div', 'set-journal');
     backupEl.appendChild(journalEl);
-    backupEl.appendChild(el('p', 'card-text', 'Все привычки, отметки, задачи, операции и имя сохраняются в один файл. Его можно сохранить в «Файлы» и позже вернуть в приложение.'));
+    backupEl.appendChild(el('p', 'card-text', 'В файл входят локальные привычки, отметки, локальные задачи, локальные операции, локальные растения с фото и данные старого профиля, если они есть. Облачные растения, задачи, привычки и операции в копию не входят. Импорт их не меняет.'));
     backupCountsEl = el('p', 'set-counts');
     backupEl.appendChild(backupCountsEl);
     backupMetaEl = el('div', 'set-meta');
@@ -1822,7 +1766,10 @@
       fileMode = 'verify';
       fileInput.click();
     }));
-    backupEl.appendChild(actions);
+    var backupTools = el('details', 'quiet-fold');
+    backupTools.appendChild(el('summary', '', 'Экспорт, импорт и проверка'));
+    backupTools.appendChild(actions);
+    backupEl.appendChild(backupTools);
 
     backupStatusEl = el('p', 'set-status');
     backupStatusEl.setAttribute('role', 'status');
@@ -1890,7 +1837,7 @@
     backupMetaEl.appendChild(rows);
     if (hasUserData(summarize(readCurrentData()))) {
       var age = meta.lastExportAt ? (Date.now() - Date.parse(meta.lastExportAt)) / 86400000 : Infinity;
-      if (age > REMIND_DAYS) {
+      if (age >= REMIND_DAYS) {
         backupMetaEl.appendChild(el('p', 'card-text',
           meta.lastExportAt ? 'Копия не создавалась больше ' + REMIND_DAYS + ' дней. Рекомендуем сохранить свежую.' : 'Рекомендуем сохранить первую копию: так данные не пропадут вместе с памятью Safari.'));
       }
@@ -1914,13 +1861,14 @@
     rows.appendChild(infoRow('Версия', APP_VERSION));
     aboutEl.appendChild(rows);
     aboutEl.appendChild(el('p', 'card-text',
-      'Все данные хранятся только на этом iPhone, в памяти браузера. Приложение ничего не отправляет в интернет и не требует регистрации. ' +
-      'Данные пропадут, если очистить данные сайтов Safari или удалить иконку приложения с экрана «Домой», поэтому периодически делайте резервную копию.'));
+      'Органайзер с одним аккаунтом. Для входа на другом устройстве используйте логин и пароль.'));
+    aboutEl.appendChild(el('p', 'card-text', 'После первого входа и подготовки устройства можно работать без сети. Статус доступен в разделе «Профиль и вход». Изменения облачных записей отправятся после подключения.'));
+    aboutEl.appendChild(el('p', 'card-text', 'Привычки учитываются отдельно от календаря. Оформление и состав меню сохраняются на устройстве. Ручная резервная копия содержит только локальные данные.'));
   }
 
   /* ---------- Запуск ---------- */
 
-  renderProfile();
+
   renderBackup();
   renderAbout();
 

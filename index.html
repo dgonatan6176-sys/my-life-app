@@ -2,41 +2,65 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="MODO">
-  <meta name="theme-color" content="#ecece9">
+  <meta name="apple-mobile-web-app-title" content="Cup">
+  <meta name="theme-color" content="#f6f1eb">
   <meta name="format-detection" content="telephone=no">
-  <title>MODO</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="apple-touch-icon" sizes="152x152" href="icon-152.png">
-  <link rel="apple-touch-icon" sizes="167x167" href="icon-167.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <title>MODO TEST</title>
+  <link rel="manifest" href="manifest.webmanifest?cup=mosaic1">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?cup=mosaic1">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?cup=mosaic1">
+  <link rel="apple-touch-icon" sizes="152x152" href="icon-152.png?cup=mosaic1">
+  <link rel="apple-touch-icon" sizes="167x167" href="icon-167.png?cup=mosaic1">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?cup=mosaic1">
+  <link rel="preload" href="manrope.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="style.css?v=7">
   <link rel="stylesheet" href="modo.css?v=3">
   <link rel="stylesheet" href="plants.css?v=1">
-</head>
+  <link rel="stylesheet" href="ivory.css?v=26">
+  <style>
+    /* Keep the entire form above the fixed body::before background. */
+    #login { position: relative; z-index: 1; isolation: isolate; box-sizing: border-box; }
+  </style>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://hscwplbmrqislqushlhg.supabase.co wss://hscwplbmrqislqushlhg.supabase.co"><style>body::after{content:'TEST';position:fixed;right:5px;top:2px;z-index:999999;pointer-events:none;font:10px Manrope;color:#835232;background:#ffefcf;padding:1px 5px;border-radius:6px}</style></head>
 <body>
+  <div id="login"></div>
+  <template id="private-app">
   <div class="app">
 
     <header class="topbar">
       <button class="menu-btn" id="menu-open" type="button" aria-label="Открыть меню модулей" aria-controls="drawer" aria-expanded="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
       </button>
-      <span class="topbar-title">MODO</span>
+      <span class="topbar-title"><img src="icon-192.png?cup=mosaic1" width="30" height="30" alt="">Cup</span><button type="button" id="find-all" aria-label="Поиск по Cup"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button>
+      <span id="connection-note" role="status" hidden style="position:absolute;right:14px;font:500 12px Manrope,sans-serif;color:inherit">Без сети</span>
     </header>
 
     <main class="screens">
 
       <section class="screen" id="screen-home" data-screen="home">
         <header class="screen-header">
+          <button type="button" class="icon-btn" id="home-adjust" aria-label="Настроить главную" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+          </button>
           <p class="home-date" id="home-date"></p>
           <h1 id="home-title">Главная</h1>
-          <p class="subtitle">Сводка на сегодня</p>
+          <p id="home-progress" hidden></p>
         </header>
+        <button type="button" id="solo-intro" hidden>Выберите логин для входа <span>→</span></button>
+<div id="dayboard"></div><dialog id="home-editor" aria-labelledby="layout-title" lang="ru">
+          <h2 class="card-title" id="layout-title">Моя главная</h2>
+          <p class="card-text">Перетаскивай модули за ⠿ или используй стрелки. Под названием можно выбрать вид или скрыть модуль.</p>
+          <div id="home-layout"></div>
+          <button type="button" id="home-default">Вернуть исходный вид</button>
+          <p id="home-feedback" role="alert"></p>
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-secondary" id="home-cancel">Отмена</button>
+            <button type="button" class="btn btn-primary" id="home-save">Сохранить</button>
+          </div>
+        </dialog>
         <div class="home-cards" id="home-cards"></div>
       </section>
 
@@ -44,8 +68,12 @@
         <header class="screen-header screen-header-row">
           <div>
             <h1>Растения</h1>
-            <p class="subtitle">Полив и подкормки</p>
+            <p class="subtitle">Мой сад</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"><a id="plant-switch" href="?plants=local">Растения на устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="plant-add" type="button" aria-label="Добавить растение">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
@@ -59,11 +87,16 @@
             <h1>Привычки</h1>
             <p class="subtitle">Серии и календарь</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="habit-switch" href="?habits=local">Локальные привычки на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="habit-add" type="button" aria-label="Добавить привычку">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </header>
         <div class="habit-list" id="habits-list"></div>
+
       </section>
 
       <section class="screen" id="screen-planner" data-screen="planner" hidden>
@@ -72,12 +105,17 @@
             <h1>Планер</h1>
             <p class="subtitle">Задачи и сроки</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="planner-switch" href="?planner=local">Локальные задачи на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="task-add" type="button" aria-label="Добавить задачу">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </header>
         <div class="segment" id="tasks-filter" role="group" aria-label="Фильтр задач"></div>
         <div class="habit-list" id="tasks-list"></div>
+
       </section>
 
       <section class="screen" id="screen-finance" data-screen="finance" hidden>
@@ -86,25 +124,179 @@
             <h1>Финансы</h1>
             <p class="subtitle">Доходы и расходы</p>
           </div>
+          <details class="module-more">
+            <summary aria-label="Другие действия" title="Другие действия">•••</summary>
+            <div class="module-tools"><a id="finance-switch" href="?finance=local">Локальные операции на этом устройстве</a></div>
+          </details>
           <button class="icon-btn add-btn" id="fin-add" type="button" aria-label="Добавить операцию">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </header>
+        <div id="fin-category-status" class="card-text" role="status"></div>
+        <div id="fin-category-tools"></div>
         <div class="glass-card fin-summary" id="fin-summary"></div>
+        <div class="card-text" id="fin-plan-status" role="status"></div>
+        <div id="fin-plans" hidden></div>
         <div class="glass-card fin-chart" id="fin-chart"></div>
-        <h2 class="section-title">Операции</h2>
+        <h2 class="section-title">Все месяцы · операции</h2>
         <div class="segment" id="fin-filter" role="group" aria-label="Фильтр операций"></div>
         <div class="habit-list" id="fin-list"></div>
+
+      </section>
+
+      <section class="screen" id="screen-growth" data-screen="growth" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Саморазвитие</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="grow-add" aria-label="Добавить запись" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="segment" id="grow-tabs" role="group" aria-label="Раздел">
+          <button type="button" class="segment-btn is-active" aria-pressed="true" value="diary">Дневник</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="book">Чтение</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="workout">Тренировки</button>
+        </div>
+        <div class="grow-tools">
+          <select class="field field-select" id="grow-scope" aria-label="Доступ">
+            <option value="all">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option>
+          </select>
+          <button type="button" id="grow-filter" aria-expanded="false" aria-controls="grow-search">Фильтры</button>
+        </div>
+        <div id="grow-search" hidden>
+          <input class="field" type="search" aria-label="Поиск" placeholder="Поиск" id="grow-query">
+          <select class="field field-select" aria-label="Фильтр" id="grow-select"></select>
+          <button type="button" id="grow-reset">Сбросить фильтры</button>
+        </div>
+        <div id="grow-content"></div>
+        <dialog id="grow-dialog" aria-labelledby="grow-heading"></dialog>
+      </section>
+
+      <section class="screen" id="screen-library" data-screen="library" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Библиотека</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="lib-add" aria-label="Добавить материал" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="lib-tools">
+          <input type="search" class="field" placeholder="Поиск по библиотеке" aria-label="Поиск по библиотеке" id="lib-query">
+          <button id="lib-fav" type="button" aria-pressed="false" aria-label="Только избранное">☆</button>
+        </div>
+        <div class="segment" id="lib-access" role="group" aria-label="Доступ">
+          <button type="button" class="segment-btn is-active" value="all" aria-pressed="true">Все</button>
+          <button type="button" class="segment-btn" value="private" aria-pressed="false">Личные</button>
+          <button type="button" class="segment-btn" value="shared" aria-pressed="false">Общие</button>
+        </div>
+        <details class="quiet-fold" id="lib-filters">
+          <summary>Фильтры и сортировка</summary>
+          <div class="lib-filters">
+            <select class="field field-select" id="lib-kind" aria-label="Тип"></select>
+            <select class="field field-select" id="lib-category" aria-label="Категория"></select>
+            <select class="field field-select" id="lib-tag" aria-label="Тег"></select>
+            <select class="field field-select" id="lib-sort" aria-label="Сортировка">
+              <option value="modified">По изменению</option><option value="createdAt">По созданию</option>
+              <option value="title">По названию</option><option value="kind">По типу</option>
+            </select>
+          </div>
+          <button id="lib-reset" class="chip" type="button">Сбросить фильтры</button>
+        </details>
+        <div id="lib-content"></div>
+        <dialog id="lib-dialog" aria-labelledby="lib-heading"></dialog>
+      </section>
+
+      <section class="screen" id="screen-calendar" data-screen="calendar" hidden>
+        <header class="screen-header screen-header-row">
+          <div><h1>Календарь</h1><p class="subtitle" role="status">Подключение…</p></div>
+          <details class="module-more">
+            <summary aria-label="Другие действия">•••</summary>
+            <div class="module-tools"><button type="button" class="chip" id="cal-settings">Настройки календаря</button><button type="button" class="chip" id="cal-exceptions">Изменённые повторы</button></div>
+          </details>
+          <button type="button" class="icon-btn add-btn" id="cal-add" aria-label="Добавить событие" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </header>
+        <div class="segment" id="cal-views" role="group" aria-label="Вид календаря">
+          <button type="button" class="segment-btn" value="day">День</button>
+          <button type="button" class="segment-btn" value="week">Неделя</button>
+          <button type="button" class="segment-btn is-active" value="month">Месяц</button>
+          <button type="button" class="segment-btn" value="list">Список</button>
+        </div>
+        <div class="cal-line">
+          <button type="button" class="cal-link" id="cal-today">Сегодня</button>
+          <button type="button" class="cal-link" id="cal-filter" aria-expanded="false" aria-controls="cal-filters">Фильтры</button>
+        </div>
+        <div id="cal-filters" hidden>
+          <select class="field field-select" id="cal-source" aria-label="Модуль"></select>
+          <select class="field field-select" id="cal-scope" aria-label="Доступ">
+            <option value="all">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option>
+          </select>
+          <select class="field field-select" id="cal-category" aria-label="Категория"></select>
+          <button class="cal-link" type="button" id="cal-reset">Сбросить</button>
+        </div>
+        <div id="cal-content"></div>
+        <dialog id="cal-dialog" aria-labelledby="cal-title"></dialog>
+      </section>
+
+      <section class="screen" id="screen-analytics" data-screen="analytics" hidden>
+        <header class="screen-header"><h1>Аналитика</h1><p class="subtitle" id="stats-period"></p></header>
+        <div class="segment" id="stats-tabs" role="group" aria-label="Период">
+          <button type="button" class="segment-btn is-active" aria-pressed="true" value="week">7 дней</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="month">Месяц</button>
+          <button type="button" class="segment-btn" aria-pressed="false" value="custom">Свои даты</button>
+        </div>
+        <div id="stats-dates" hidden>
+          <label>С<input class="field" id="stats-from" type="date"></label>
+          <label>По<input class="field" id="stats-to" type="date"></label>
+        </div>
+        <label class="stats-scope">Записи<select class="field field-select" id="stats-scope">
+          <option value="all">Все доступные</option><option value="private">Личные</option><option value="shared">Общие</option>
+        </select></label>
+        <div id="stats-output"></div>
       </section>
 
       <section class="screen" id="screen-settings" data-screen="settings" hidden>
         <header class="screen-header">
           <h1>Настройки</h1>
-          <p class="subtitle">Профиль и данные</p>
+          
         </header>
-        <div class="glass-card set-card" id="set-profile"></div>
-        <div class="glass-card set-card" id="set-backup"></div>
-        <div class="glass-card set-card" id="set-about"></div>
+        <details name="preferences" class="pref" id="account-group"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 10h12v11H6zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Профиль и вход</summary><div class="glass-card set-card"><p id="account-name" style="overflow-wrap:anywhere"></p>
+<form id="solo-setup" hidden><input class="field" required minlength="3" maxlength="32" autocapitalize="none" autocomplete="username" aria-label="Новый логин" placeholder="Ваш логин"><p role="status" class="card-text">3–32 символа. Подойдут буквы, цифры, дефис и подчёркивание. Пароль останется прежним.</p><button class="btn btn-primary">Сохранить логин</button></form><h3 class="cup-offline">Работа без сети</h3><p class="card-text" id="offline-state" role="status">Проверяем доступ без интернета…</p><button type="button" class="btn btn-primary" id="sign-out">Выйти из аккаунта</button><p role="status" id="logout-status"></p></div></details>
+        <details name="preferences" class="pref" id="look-group"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z"/></svg>Оформление и меню</summary><section class="glass-card set-card" id="set-personal">
+          
+          <div id="appearance" role="group" aria-label="Тема приложения">
+            <button type="button" value="light" aria-pressed="true">Светлая</button>
+            <button type="button" value="dark" aria-pressed="false">Тёмная</button>
+            <button type="button" value="system" aria-pressed="false">Как в системе</button>
+          </div>
+          <details id="visibility-editor">
+            <summary>Разделы меню <span id="visible-total"></span></summary>
+            <p class="card-text">Здесь можно скрыть разделы в меню «Ещё». Карточки главной настраиваются отдельно.</p>
+            <div id="visible-list"></div>
+            <button type="button" class="chip" id="show-modules">Показать все</button>
+          </details>
+          <p id="personal-status" role="status" class="card-text"></p>
+        </section></details>
+        <details name="preferences" class="glass-card set-card pref" id="modo-trash">
+          <summary class="card-title">Корзина</summary>
+          <p class="card-text">Вернуть запись можно в течение 7 суток после подтверждения удаления сервером. Затем запись, история и вложения удаляются безвозвратно.</p>
+          <div class="trash-filters">
+            <select class="field field-select" name="module" aria-label="Раздел корзины"><option value="">Все разделы</option></select>
+            <select class="field field-select" name="access" aria-label="Доступ к записям"><option value="">Все записи</option><option value="private">Личные</option><option value="shared">Общие</option></select>
+          </div>
+          <p class="card-text" role="status"></p>
+          <div class="trash-list"></div>
+        </details>
+        <details name="preferences" class="pref" id="backup-group"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>Резервная копия</summary><div class="glass-card set-card" id="set-backup"></div></details>
+
+        <details name="preferences" class="pref" id="about-group"><summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5M12 8v.2"/></svg>О приложении</summary><div class="glass-card set-card" id="set-about"></div></details>
         <input class="visually-hidden" id="import-file" type="file" accept=".json,application/json,text/plain" tabindex="-1" aria-hidden="true">
       </section>
 
@@ -114,9 +306,9 @@
       <div class="tabbar-inner">
         <span class="tab-indicator" aria-hidden="true"></span>
 
-        <button class="tab is-active" type="button" data-tab="home" aria-label="Главная" aria-current="page">
+        <button class="tab is-active" type="button" data-tab="home" aria-label="Сегодня" aria-current="page">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.8H9.2v5.8H5A1.5 1.5 0 0 1 3.5 19z"/></svg>
-          <span>Главная</span>
+          <span>Сегодня</span>
         </button>
 
         <button class="tab" type="button" data-tab="plants" aria-label="Растения">
@@ -131,17 +323,21 @@
       </div>
     </nav>
 
-    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
-    <aside class="drawer" id="drawer" aria-label="Модули" aria-hidden="true">
+    <dialog class="drawer" id="drawer" aria-label="Разделы">
       <div class="drawer-head">
-        <span class="drawer-brand">MODO</span>
+        <span class="drawer-brand">Разделы</span>
         <button class="icon-btn drawer-close" id="menu-close" type="button" aria-label="Закрыть меню" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
         </button>
       </div>
-      <p class="drawer-label">Модули</p>
+
+      <p class="card-text" id="drawer-empty" hidden>Все разделы скрыты. Вернуть их можно в настройках оформления.</p>
       <!-- Чтобы добавить модуль: одна кнопка здесь (data-tab = имя экрана) и один раздел <section class="screen"> -->
       <nav class="drawer-list" aria-label="Модули приложения">
+        <button class="tab drawer-item" type="button" data-tab="calendar" aria-label="Календарь" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2m4 0h2"/></svg>
+          <span>Календарь</span>
+        </button>
         <button class="tab drawer-item" type="button" data-tab="planner" aria-label="Планер" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.2 1.2 2.1-2.4M3.8 11.9 5 13.1l2.1-2.4M3.8 17.4 5 18.6l2.1-2.4"/></svg>
           <span>Планер</span>
@@ -154,8 +350,20 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20V11M12 20V4.5M18.5 20v-6.5"/></svg>
           <span>Финансы</span>
         </button>
+        <button class="tab drawer-item" type="button" data-tab="growth" aria-label="Саморазвитие" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 4v14q6-1 10 2 4-3 10-2V4q-6-1-10 2v14"/></svg>
+          <span>Саморазвитие</span>
+        </button>
+        <button class="tab drawer-item" type="button" data-tab="library" aria-label="Библиотека" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M8 4v16M12 7v13M15 5l5 14"/></svg>
+          <span>Библиотека</span>
+        </button>
+        <button class="tab drawer-item" type="button" data-tab="analytics" aria-label="Аналитика" tabindex="-1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z"/></svg>
+          <span>Аналитика</span>
+        </button>
       </nav>
-    </aside>
+    </dialog>
 
     <div class="sheet-backdrop" id="sheet" hidden>
       <div class="sheet" id="sheet-panel" role="dialog" aria-modal="true"></div>
@@ -163,14 +371,7 @@
 
   </div>
 
-  <script src="app.js?v=3"></script>
-  <script src="habits.js?v=4"></script>
-  <script src="planner.js?v=6"></script>
-  <script src="finance.js?v=6"></script>
-  <script src="plant-art.js?v=1"></script>
-  <script src="plants.js?v=2"></script>
-  <script src="settings.js?v=14"></script>
-  <script src="home.js?v=7"></script>
-  <script src="menu.js?v=2"></script>
+  </template>
+  <script src="auth.js?v=39"></script>
 </body>
 </html>
