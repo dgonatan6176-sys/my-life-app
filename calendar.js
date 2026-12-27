@@ -81,7 +81,12 @@ export function entries(data,dates,scope,helpers={}){
     }else if(module==='plants'){
       for(const w of r.waterings)add(w.date,'plants',r.name+' · Полив','Полив')
       for(const f of r.feedings)add(f.date,'plants',r.name+' · Подкормка','Подкормка')
-      if(r.reminder)add(r.reminder,'plants',r.name+' · '+(r.reminderText||'Уход'),'Напоминание')
+      for(const item of r.careSchedule??(r.reminder?[{date:r.reminder,label:r.reminderText,days:0}]:[])){
+        for(const date of included){
+          if(date===item.date || (item.days && date>item.date && ((Date.parse(date)-Date.parse(item.date))/86400000)%item.days===0))
+            add(date,'plants',r.name+' · '+(item.label||'Уход'),'Напоминание')
+        }
+      }
     }else if(module==='growth'&&['diary','workout'].includes(r.kind)){
       add(r.date,r.kind,r.title+(r.kind==='workout'?' · '+r.minutes+' мин':''),r.kind==='workout'?r.title:'')
     }

@@ -6,6 +6,7 @@ const fields = ['title','due','notes','category','done']
 const moneyFields=['type','amount','category','date','notes']
 const planFields=['amount','category','date','notes','due','offset','archived']
 function equalField(a,b) {
+  if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>equalField(v,b[i]))
   if(a===b)return true
   return !!a && !!b && typeof a==='object' && typeof b==='object' &&
     Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(k=>a[k]===b[k])

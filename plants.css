@@ -647,3 +647,39 @@ button.pc-day.is-selected {
     transition: none;
   }
 }
+
+/* Plant care schedules */
+.sprout-plan,.sprout-stack,.sprout-edit,.sprout-info{display:grid;gap:10px;min-width:0}
+.sprout-plan{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:24px;background:var(--surface-hi)}
+.sprout-plan h3{margin:0;font:550 16px Manrope,sans-serif;letter-spacing:-.03em}
+.sprout-plan small,.sprout-info span{font-size:12px;color:var(--text-secondary);line-height:1.55}
+.sprout-plan button{font-family:inherit;cursor:pointer}
+.sprout-line,.sprout-pills{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.sprout-line[hidden],.sprout-plan [hidden]{display:none!important}
+.sprout-edit,.sprout-card{background:var(--muted-panel);padding:12px;border-radius:18px}
+.sprout-edit .field{margin:0;min-width:0;width:100%;height:44px;background:var(--surface-hi);box-sizing:border-box;font-size:16px}
+.sprout-edit input[type=number]{width:82px;text-align:center}
+.sprout-edit label{justify-content:center;font-size:14px}
+.sprout-pills{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sprout-plan :is(.sprout-pills button,.sprout-add,.sprout-done,.sprout-remove){padding:9px 5px;min-height:38px;border:1px solid var(--line);font-size:12px;font-weight:550;border-radius:14px;color:var(--text);background:var(--surface-hi)}
+.sprout-plan .sprout-remove{font-size:21px;min-width:38px;padding:0}
+.sprout-plan .sprout-add{padding:10px;color:var(--text);background:var(--herb-bg)}
+.sprout-plan .sprout-done,.sprout-plan .sprout-pills [aria-pressed=true]{color:var(--bg);background:var(--text);padding-inline:8px}
+.sprout-info{text-align:left;overflow-wrap:anywhere;gap:4px;padding:0;background:none;color:var(--text);border:0}
+.sprout-info strong{font-size:15px;font-weight:550}
+.sprout-due{background:var(--herb-bg)}
+.sprout-preview{text-align:center}
+@media(prefers-reduced-motion:no-preference){
+ .sprout-card,.sprout-edit{animation:sprout-unfold .46s cubic-bezier(.16,.88,.3,1) backwards}
+ .sprout-card:nth-child(3){animation-delay:.08s}
+ .sprout-card:nth-child(4){animation-delay:.16s}
+ .sprout-pills [aria-pressed=true]{animation:sprout-pop .36s ease-out}
+ .sprout-plan .sprout-complete{animation:sprout-done .36s ease-in forwards}
+ @keyframes sprout-unfold{from{opacity:0;translate:0 24px;scale:.92}}
+ @keyframes sprout-pop{0%{scale:.85}60%{scale:1.08}}
+ @keyframes sprout-done{35%{scale:1.04}to{scale:.88;opacity:0;translate:0 -16px}}
+}
+.sprout-plan .sprout-types{grid-template-columns:1fr 1.55fr 1fr}
+.sprout-plan .sprout-types button{padding-inline:3px;min-width:0}
+.sprout-plan .sprout-done:disabled:not(.sprout-complete *){background:transparent;color:var(--text-secondary);border-color:transparent;cursor:default;white-space:nowrap;pointer-events:none}
+.sprout-plan .sprout-complete .sprout-done{background:var(--sage);color:var(--bg)}
