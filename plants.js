@@ -690,12 +690,35 @@
     form.appendChild(buildLegend(show));
 
     var selectedEl = el('p', 'pc-selected');
+    const linked=el('div','sprout-plan');
+    const reminders=cloud?notices(plant):[];
+    const choices=new Map();
+    function showLinked(){
+      linked.replaceChildren();
+      const due=reminders.filter(item=>careType(item)===kind && item.date<=st.selected);
+      linked.style.display=due.length?'grid':'none';
+      if(!due.length)return;
+      linked.append(el('h3','','Отметить вместе с уходом'));
+      for(const item of due){
+        const row=el('label','sprout-line sprout-card');
+        const box=el('input','');
+        box.type='checkbox';
+        box.checked=choices.get(item)??(due.length===1);
+        choices.set(item,box.checked);
+        box.onchange=()=>choices.set(item,box.checked);
+        const info=el('span','sprout-info');
+        info.append(el('strong','',item.label||careNames[kind]),el('small','',shortDate(item.date)+' · '+cadence(item.days)));
+        if(item.days)info.append(el('span','','Следующее напоминание · '+longDate(afterDays(st.selected,item.days))));
+        row.append(info,box);linked.append(row);
+      }
+    }
     function updateSelected() {
       var key = st.selected;
       selectedEl.textContent = (key === todayKey() ? 'Сегодня, ' : '') + longDate(key);
+      showLinked();
     }
     updateSelected();
-    form.appendChild(selectedEl);
+    form.append(selectedEl,linked);
 
     var fert = null;
     if (!isWater) {
@@ -745,15 +768,24 @@
       if (!isWater) {
         rec.fertilizer = text(fert.value, FERT_MAX);
       }
-      list.push(rec);
-      if (!(await persist(plant))) {
-        list.pop();
+      const selected=reminders.filter(item=>item.date<=rec.date&&choices.get(item));
+      const target=selected.length?advanceCare(plant,reminders,selected,rec.date):plant;
+      const existing=selected.length&&list.some(r=>r.date===rec.date);
+      if(existing&&(rec.note||rec.fertilizer)){
+        error.textContent='Уход за этот день уже записан. Чтобы добавить отдельную запись с заметкой, снимите отметку напоминания.';
+        error.hidden=false;
+        return;
+      }
+      if(!existing)list.push(rec);
+      if (!(await persist(target))) {
+        if(!existing)list.pop();
         error.textContent = failText();
         error.hidden = false;
         return;
       }
       render();
-      toast((isWater ? 'Полив добавлен: ' : 'Подкормка добавлена: ') + shortDate(rec.date));
+      const nextDates=selected.filter(r=>r.days).map(r=>afterDays(rec.date,r.days)).sort();
+      toast((existing?'Уже в журнале':(isWater?'Полив':'Подкормка')+' · '+shortDate(rec.date))+(nextDates.length?' → '+shortDate(nextDates[0]):''));
       if (from === 'detail') {
         openDetail(plantId);
       } else {
@@ -782,14 +814,20 @@
     if(/(^|[^а-яё])(полив|полить|полей|поливай)/.test(label))return 'water';
     return 'other';
   }
+  function advanceCare(plant,items,selected,day){
+    const list=items.filter(item=>!selected.includes(item));
+    for(const item of selected){
+      if(item.days)list.push({...item,date:afterDays(day,item.days),kind:careType(item)});
+    }
+    return applySchedule({...plant},list);
+  }
   function finishNotice(plant,items,index,day){
     const item=items[index];
     if(!item||item.date>day)return null;
     const kind=careType(item);
-    const updated={...plant};
-    const list=items.filter((_,i)=>i!==index);
+    const updated=advanceCare(plant,items,[item],day);
     const next=item.days?afterDays(day,item.days):'';
-    if(next)list.push({...item,date:next,kind});
+
     let message='Выполнено';
     if(kind==='feed'||kind==='water'){
       const key=kind==='feed'?'feedings':'waterings';
@@ -802,7 +840,7 @@
         message=kind==='feed'?'Подкормка записана':'Полив записан';
       }
     }
-    return {updated:applySchedule(updated,list),message,next};
+    return {updated,message,next};
   }
   function notices(plant){
     return plant?.careSchedule ?? (plant?.reminder?[{date:plant.reminder,label:plant.reminderText||'',days:0}]:[]);
@@ -917,6 +955,7 @@
         info.append(el('strong','',item.label||'Уход'),el('span','',(item.date===today?'Сегодня':item.date<today?'Просрочено · '+shortDate(item.date):shortDate(item.date))+' · '+cadence(item.days)));
         const kind=careType(item);
         if(kind!=='other'&&item.label!==careNames[kind])info.append(el('small','',careNames[kind]+' · в журнал'));
+        if(due&&item.days)info.append(el('small','','Если выполнить сегодня → '+longDate(afterDays(today,item.days))));
         const done=makeButton('Готово','sprout-done',async()=>{
           if(saving||done.disabled||!row.isConnected)return;
           const result=finishNotice(plant,items,i,todayKey());
