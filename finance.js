@@ -591,6 +591,70 @@
     panelEl.appendChild(form);openSheet();
   }
   var chosenMonth = null;
+  function setupAllocation(){
+    const box=document.getElementById('alloc'),find=q=>box.querySelector(q);
+    const source=find('select'),list=find('.af-list'),form=find('form'),input=find('input'),notice=find('small');
+    const names=['Цель','Отложено','Оплачено'];
+    let month='',rows=[],raw=null,loaded='',lastPeriod='';
+    const key=()=>['modo.allocation',window.ModoAccount,month,source.value].join('.');
+    function button(label,title,fn,cls=''){
+      const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.setAttribute('aria-label',title);b.onclick=fn;return b;
+    }
+    function commit(next,redraw=true){
+      try{
+        if(loaded!==key()||localStorage.getItem(loaded)!==raw){load();notice.textContent='Список изменился. Проверь его и повтори действие.';return false}
+        const value=JSON.stringify(next);
+        localStorage.setItem(loaded,value);raw=value;rows=next;notice.textContent='';if(redraw)paint();else find('.af-meter i').style.width=(100*rows.filter(x=>x.state===2).length/rows.length)+'%';return true;
+      }catch{notice.textContent='Не удалось сохранить. Проверь свободное место.';return false}
+    }
+    function paint(){
+      list.replaceChildren();
+      const paid=rows.filter(r=>r.state===2).length;
+      find('.af-meter i').style.width=(rows.length?100*paid/rows.length:0)+'%';
+      rows.forEach((r,i)=>{
+        const line=document.createElement('div');line.className='af-row';line.dataset.s=r.state;
+        const update=patch=>commit(rows.map((x,j)=>i===j?{...x,...patch}:x));
+        function edit(){
+          const field=document.createElement('input');field.value=r.text;field.maxLength=500;field.setAttribute('aria-label','Изменить строку');
+          const save=()=>{if(field.value.trim())update({text:field.value.trim()})};
+          field.onkeydown=e=>{if(e.key==='Enter')save();if(e.key==='Escape')paint()};
+          const del=button('×','Удалить строку',()=>{if(confirm('Удалить «'+r.text+'»?'))commit(rows.filter((_,j)=>i!==j))});
+          line.replaceChildren(field,button('✓','Сохранить строку',save),button('↶','Отменить правку',paint),del);field.focus();
+        }
+        const toggle=button('',r.text+' · '+names[r.state]+' → '+names[(r.state+1)%3],()=>{
+          const state=(r.state+1)%3;
+          if(commitStatus()){
+            line.dataset.s=dot.dataset.s=state;dot.textContent=state===2?'✓':'';
+            toggle.setAttribute('aria-label',r.text+' · '+names[state]+' → '+names[(state+1)%3]);
+            if(dot.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)dot.animate([{scale:.6},{scale:1.25},{scale:1}],320);
+          }
+          function commitStatus(){
+            const before=r.state;r.state=state;
+            if(commit(rows,false))return true;
+            r.state=before;return false;
+          }
+        });
+        const dot=document.createElement('i');dot.dataset.s=r.state;dot.textContent=r.state===2?'✓':'';toggle.append(dot);
+        line.append(toggle,button(r.text,'Изменить '+r.text,edit,'af-label'),button('✎','Редактировать '+r.text,edit,'af-edit'));list.append(line);
+      });
+    }
+    function load(){
+      const d=new Date(month+'-01T12:00:00');
+      find('.af-date span').textContent=d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(/\s*г\.$/,'');
+      loaded=key();notice.textContent='';input.value='';
+      try{raw=localStorage.getItem(loaded);rows=JSON.parse(raw||'[]');paint()}
+      catch{loaded='';list.replaceChildren();notice.textContent='Не удалось открыть список.'}
+    }
+    source.onchange=load;
+    box.querySelectorAll('.af-date button').forEach((b,i)=>b.onclick=()=>{
+      const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+(i?1:-1));month=dateKey(d).slice(0,7);load()
+    });
+    form.onsubmit=e=>{e.preventDefault();const value=input.value.trim();if(value&&commit([...rows,{text:value,state:0}])){input.value='';input.focus()}};
+    window.addEventListener('storage',e=>{if(e.key===loaded)load()});
+    return ()=>{const m=dateKey(monthDate()).slice(0,7);if(m!==lastPeriod){month=lastPeriod=m;load()}};
+  }
+  const syncAllocation=setupAllocation();
+
   function monthDate() { return chosenMonth || new Date(); }
   function monthButton(step) {
     var button = makeButton(step < 0 ? '‹' : '›', 'month-step', function () {
@@ -868,6 +932,7 @@
   }
 
   function render() {
+    syncAllocation();
     drawControls();
     drawPlans();
     drawSeries();
