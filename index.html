@@ -74,6 +74,12 @@
 #alloc form button:after{transform:rotate(90deg)}
 @container(max-width:300px){#alloc .af-top{font-size:12px;grid-template-columns:1fr 1.5fr;gap:5px}#alloc .af-date{grid-template-columns:24px 1fr 24px}#alloc .af-key{font-size:11px}#alloc .af-top select{padding-left:8px}}
 @container(max-width:238px){#alloc .af-top{grid-template-columns:1fr}}
+#alloc .af-top,#alloc .af-date,#alloc .af-date button,#alloc form{display:grid!important;gap:0!important;justify-content:stretch!important}
+#alloc .af-top{gap:7px!important}
+#alloc .af-date button{justify-content:center!important}
+#alloc .af-date span{font-size:13px;letter-spacing:-.035em;text-align:center}
+#alloc .af-top select{font-size:13px}
+@container(max-width:276px){#alloc .af-date span,#alloc .af-top select{font-size:12px}}
 </style></head>
 <body>
   <div id="login"></div>
