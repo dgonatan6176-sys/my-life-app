@@ -602,11 +602,96 @@
     function button(label,title,fn,cls=''){
       const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.setAttribute('aria-label',title);b.onclick=fn;return b;
     }
+    const api=window.ModoAllocationSync;
+    const status=document.createElement('small');
+    status.setAttribute('role','status');notice.after(status);
+    const pending=new Set(),running=new Set();
+    const validKey=k=>/^allocation\.\d{4}-\d{2}\.(advance|salary|other)$/.test(k);
+    function normalize(items){return items.map(({text,state})=>({text,state}))}
+    function merge(remote,local){
+      const left=remote.slice(),extra=[];
+      for(const row of local){
+        const i=left.findIndex(x=>x.text===row.text&&x.state===row.state);
+        if(i<0)extra.push(row);else left.splice(i,1);
+      }
+      return remote.concat(extra);
+    }
+    function schedule(k){
+      if(!api||!validKey(k))return;
+      pending.add(k);
+      if(!running.has(k))void sync(k);
+    }
+    function report(k,msg){if(k===loaded)status.textContent=msg}
+    async function sync(k){
+      running.add(k);pending.delete(k);
+      const [,month,source]=k.split('.');
+      const args={p_month:month+'-01',p_source:source};
+      const meta='cloud.'+k;
+      try{
+        const before=storage.get(k);
+        const local=normalize(JSON.parse(before||'[]'));
+        const base=JSON.parse(storage.get(meta)||'null');
+        const dirty=base?JSON.stringify(local)!==JSON.stringify(base.items):local.length>0;
+        if(dirty)report(k,'Сохраняем…');
+        const [result]=await api.call('read',args);
+        if(storage.get(k)!==before){pending.add(k);return}
+        let rev=result?.rev||0, items=normalize(result?.items||[]);
+        let combined=false;
+        if(dirty&&JSON.stringify(local)!==JSON.stringify(items)){
+          if(api.readonly){report(k,'Только чтение. Местная копия сохранена.');return}
+          combined=rev!==(base?.rev||0);
+          const next=combined?merge(items,local):local;
+          if(JSON.stringify(next)!==JSON.stringify(items)){
+            rev=await api.call('write',{...args,p_rev:rev,p_items:next});
+            items=next;
+          }
+        }
+        const value=JSON.stringify(items);
+        if(storage.get(k)!==before){
+          if(dirty&&rev&&(JSON.stringify(items)===JSON.stringify(local)))storage.set(meta,JSON.stringify({rev,items}));
+          pending.add(k);return;
+        }
+        if(combined)storage.set('backup.'+k+'.'+Date.now(),before);
+        if(before!==null||rev){
+          storage.set(k,value);
+          storage.set(meta,JSON.stringify({rev,items}));
+        }
+        if(k===loaded&&raw!==storage.get(k)){
+          if(list.querySelector('input')){report(k,'Список изменился на другом устройстве. Заверши правку.');return}
+          raw=storage.get(k);rows=items;paint();
+        }
+        if(combined&&k===loaded)notice.textContent='Списки объединены. Проверь строки с разными статусами.';
+        report(k,api.readonly?'Только чтение':'Синхронизировано');
+      }catch(err){
+        report(k,'Нет синхронизации. Повторим автоматически.');
+        if(err.message==='conflict')setTimeout(()=>schedule(k),800);
+      }finally{
+        running.delete(k);
+        if(pending.has(k))schedule(k);
+      }
+    }
+    function resume(){
+      if(document.hidden||!api)return;
+      schedule(loaded);
+      try{
+        for(const k of storage.keys().filter(validKey)){
+          if(k===loaded)continue;
+          const cached=JSON.parse(storage.get('cloud.'+k)||'null');
+          if(!cached||JSON.stringify(cached.items)!==storage.get(k))schedule(k);
+        }
+      }catch{status.textContent='Не удалось проверить локальные списки.'}
+    }
+    window.addEventListener('online',resume);
+    document.addEventListener('visibilitychange',resume);
+    setTimeout(resume,1000);
+    setInterval(()=>{if(!document.hidden&&(!box.closest('.screen').hidden||status.textContent.startsWith('Нет синхронизации')))resume()},15000);
+    if(api?.readonly){form.style.display='none';list.inert=true}
     function commit(next,redraw=true){
+      if(api?.readonly)return false;
       try{
         if(loaded!==key()||storage.get(loaded)!==raw){load();notice.textContent='Список изменился. Проверь его и повтори действие.';return false}
         const value=JSON.stringify(next);
-        storage.set(loaded,value);raw=value;rows=next;notice.textContent='';if(redraw)paint();else find('.af-meter i').style.width=(100*rows.filter(x=>x.state===2).length/rows.length)+'%';return true;
+        storage.set(loaded,value);raw=value;schedule(loaded);rows=next;notice.textContent='';if(redraw)paint();else find('.af-meter i').style.width=(100*rows.filter(x=>x.state===2).length/rows.length)+'%';return true;
       }catch{notice.textContent='Не удалось сохранить. Проверь свободное место.';return false}
     }
     function paint(){
@@ -643,7 +728,7 @@
     function load(){
       const d=new Date(month+'-01T12:00:00');
       find('.af-date span').textContent=d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(/\s*г\.$/,'');
-      loaded=key();notice.textContent='';input.value='';
+      loaded=key();notice.textContent='';input.value='';status.textContent='Проверяем обновления…';schedule(loaded);
       try{raw=storage.get(loaded);rows=JSON.parse(raw||'[]');paint()}
       catch{loaded='';list.replaceChildren();notice.textContent='Не удалось открыть список.'}
     }
@@ -652,7 +737,7 @@
       const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+(i?1:-1));month=dateKey(d).slice(0,7);load()
     });
     form.onsubmit=e=>{e.preventDefault();const value=input.value.trim();if(value&&commit([...rows,{text:value,state:0}])){input.value='';input.focus()}};
-    window.addEventListener('storage',e=>{if(e.key==='modo.user.'+window.ModoAccount+'.'+loaded)load()});
+    window.addEventListener('storage',e=>{if(e.key==='modo.user.'+window.ModoAccount+'.'+loaded&&!list.querySelector('input'))schedule(loaded)});
     return ()=>{const m=dateKey(monthDate()).slice(0,7);if(m!==lastPeriod){month=lastPeriod=m;load()}};
   }
   const syncAllocation=setupAllocation();
