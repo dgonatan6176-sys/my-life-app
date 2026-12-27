@@ -94,4 +94,56 @@
   });
 
   showScreen('home');
+  // Keep one history level for a module and one per open overlay.
+  function installBackNavigation() {
+    const home = tabs.find(t => t.dataset.tab === 'home');
+    const sheet = document.getElementById('sheet');
+    const marker = 'modoTestNav';
+    const current = () => screens.find(s => !s.hidden)?.dataset.screen || 'home';
+    const dialogs = () => Array.from(document.querySelectorAll('dialog[open]'));
+    const depth = () => Number(current() !== 'home') + dialogs().length + Number(sheet && !sheet.hidden);
+    const entry = () => history.state?.[marker];
+    const state = (level, page) => ({[marker]: {level, page}});
+    let moving = false;
+    function sync() {
+      if (moving || !entry()) return;
+      const target = depth();
+      let level = entry().level;
+      const page = current();
+      if (level > target) {
+        moving = true;
+        history.go(target - level);
+        return;
+      }
+      while (level < target) history.pushState(state(++level, page), '');
+      if (entry().page !== page) history.replaceState(state(level, page), '');
+    }
+    function closeTop() {
+      const open = dialogs();
+      const last = open[open.length - 1];
+      if (last) {
+        if (last.requestClose) last.requestClose();
+        else if (last.dispatchEvent(new Event('cancel', {cancelable:true})) && last.open) last.close();
+      } else if (sheet && !sheet.hidden) sheet.click();
+      else home.click();
+    }
+    if (!entry()) history.replaceState(state(0, 'home'), '');
+    window.addEventListener('popstate', () => {
+      const next = entry();
+      if (!next) { moving = false; return; }
+      if (!moving) {
+        if (next.level < depth()) closeTop();
+        else if (next.level === 1 && depth() === 0 && next.page !== 'home') {
+          tabs.find(t => t.dataset.tab === next.page)?.click();
+        }
+      }
+      moving = false;
+      sync();
+    });
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, {subtree:true,attributes:true,attributeFilter:['open']});
+    for (const node of screens.concat(sheet || [])) observer.observe(node, {attributes:true,attributeFilter:['hidden']});
+    sync();
+  }
+  installBackNavigation();
 })();
