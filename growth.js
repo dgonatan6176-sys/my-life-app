@@ -114,11 +114,16 @@ export async function init(repo){
     const n=el('span','studio-object')
     n.innerHTML='<svg viewBox="0 0 70 100" aria-hidden="true">'+art[name]+'</svg>';return n
   }
+  function fitBook(node,url,title){
+    const img=photo(url,title)
+    img.onload=()=>{node.style.aspectRatio=img.naturalWidth+' / '+img.naturalHeight}
+    node.classList.add('photo-book');node.append(img)
+  }
   function cover(r,wide){
     const m=meta(r),node=el('span',wide?'studio-cover':'studio-spine')
     node.style.backgroundColor=m.color
     const url=wide?r.image?.[0]:m.spine
-    if(url)node.append(photo(url,r.title))
+    if(url)fitBook(node,url,r.title)
     else node.append(el('span','',r.title))
     return node
   }
@@ -233,31 +238,117 @@ export async function init(repo){
     if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
     out.append(rack)
   }
+  function rectify(src,quad,dest,height,widthScale=1){
+    const [[x,y],[a,b],[c,d],[e,f]]=quad
+    const dist=(i,j)=>Math.hypot(quad[i][0]-quad[j][0],quad[i][1]-quad[j][1])
+    const ratio=(dist(0,1)+dist(2,3))/(dist(1,2)+dist(3,0))
+    const w=dest.width=Math.max(1,Math.round(height*ratio*widthScale)),h=dest.height=height
+    const ctx=dest.getContext('2d'),out=ctx.createImageData(w,h)
+    const det=(a-c)*(f-d)-(e-c)*(b-d),dx=x-a+c-e,dy=y-b+d-f
+    const g=(dx*(f-d)-dy*(e-c))/det,k=((a-c)*dy-(b-d)*dx)/det
+    const W=src.width,H=src.height,p=src.data
+    for(let j=0,i=0;j<h;j++){
+      const v=(j+.5)/h
+      for(let l=0;l<w;l++,i+=4){
+        const u=(l+.5)/w,t=1+g*u+k*v
+        const X=Math.max(0,Math.min(W-1.001,(x+(a*(1+g)-x)*u+(e*(1+k)-x)*v)/t-.5))
+        const Y=Math.max(0,Math.min(H-1.001,(y+(b*(1+g)-y)*u+(f*(1+k)-y)*v)/t-.5))
+        const m=4*((Y|0)*W+(X|0)),n=m+W*4,r=X%1,s=Y%1
+        for(let z=0;z<3;z++)out.data[i+z]=(1-s)*((1-r)*p[m+z]+r*p[m+4+z])+s*((1-r)*p[n+z]+r*p[n+4+z])
+        out.data[i+3]=255
+      }
+    }
+  ctx.putImageData(out,0,0)
+  }
   async function framePhoto(file,spine){
-    const src=URL.createObjectURL(file),img=new Image()
-    try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
-    const d=el('dialog','folio-frame'),canvas=el('canvas')
-    canvas.width=spine?126:400;canvas.height=600
-    const ctx=canvas.getContext('2d'),bars=[]
+    const url=typeof file==='string'?file:URL.createObjectURL(file),img=new Image()
+    try{img.src=url;await img.decode()}finally{if(typeof file!=='string')URL.revokeObjectURL(url)}
+    const d=el('dialog','folio-frame'),base=el('canvas'),stage=el('canvas'),sample=el('canvas'),lens=el('canvas')
+    const ctx=base.getContext('2d',{willReadFrequently:true}),view=stage.getContext('2d')
+    const box=el('div','crop-box'),bar=el('div','crop-bar'),result=el('div','crop-result')
+    const hint=el('span','','Так будет выглядеть '+(spine?'корешок':'обложка'))
+    const adjust=el('label','book-width','Ширина'),slider=el('input'),percent=el('span','','100%')
+    slider.type='range';slider.min=60;slider.max=150;slider.value=100
+    slider.oninput=()=>{percent.textContent=slider.value+'%';paint()}
+    adjust.append(slider,percent)
+    let W,H,q,src,angle=0,active=-1,raf=0
+    function init(){
+      slider.value=100;percent.textContent="100%"
+      const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight))
+      const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale)
+      W=base.width=angle%2?h:w;H=base.height=angle%2?w:h
+      if(Math.min(W,H)<2)throw Error('size')
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+      ctx.translate(W/2,H/2);ctx.rotate(angle*Math.PI/2);ctx.drawImage(img,-w/2,-h/2,w,h)
+      src=ctx.getImageData(0,0,W,H)
+      stage.width=W;stage.height=H
+      const dw=Math.min(W,H*(spine ? .19:.68)),dh=Math.min(H,dw/(spine ? .19:.68))
+      const x=(W-dw)/2,y=(H-dh)/2
+      q=typeof file==='string'&&angle===0?[[0,0],[W,0],[W,H],[0,H]]:[[x,y],[W-x,y],[W-x,H-y],[x,H-y]]
+      paint()
+    }
     function paint(){
-      const [zoom,x,y]=bars.map(b=>+b.value)
-      const scale=Math.max(canvas.width/img.width,600/img.height)*zoom/100
-      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,600)
-      ctx.drawImage(img,(canvas.width-img.width*scale)*x/100,(600-img.height*scale)*y/100,img.width*scale,img.height*scale)
+      const unit=W/(stage.clientWidth||320)
+      view.drawImage(base,0,0)
+      view.beginPath();view.rect(0,0,W,H);view.moveTo(...q[0]);q.slice(1).forEach(p=>view.lineTo(...p));view.closePath()
+      view.fillStyle='#100d09aa';view.fill('evenodd')
+      view.strokeStyle='#e6ffac';view.lineWidth=2*unit;view.stroke()
+      q.forEach(([x,y],i)=>{
+        view.beginPath();view.arc(x,y,(i===active?9:7)*unit,0,Math.PI*2)
+        view.fillStyle='#fff';view.fill();view.strokeStyle='#245545';view.stroke()
+      })
+      rectify(src,q,sample,168,+slider.value/100)
     }
-    d.append(el('strong','',spine?'Кадрирование корешка':'Кадрирование обложки'),canvas)
-    for(const title of ['Масштаб','По горизонтали','По вертикали']){
-      const label=el('label','',title),bar=el('input')
-      bar.type='range';bar.min=bars.length?0:100;bar.max=bars.length?100:500;bar.value=bars.length?50:100
-      bar.oninput=paint;bars.push(bar);label.append(bar);d.append(label)
+    function point(e){
+      const b=stage.getBoundingClientRect()
+      return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]
     }
-    paint()
-    d.append(button('Использовать фото',()=>d.close('ok'),'btn btn-primary'),button('Отмена',()=>d.close()))
-    document.body.append(d)
-    await new Promise(resolve=>{d.onclose=resolve;d.showModal()})
-    d.remove()
+    let origin,offset,pointer
+    box.onpointerdown=e=>{
+      if(!e.isPrimary)return
+      const [x,y]=point(e),dist=q.map(([a,b])=>Math.hypot(a-x,b-y))
+      active=dist.indexOf(Math.min(...dist))
+      pointer=e.pointerId;box.setPointerCapture(pointer)
+      origin=q.map(p=>p.slice())
+      offset=[q[active][0]-x,q[active][1]-y]
+      if(Math.min(...dist)>22*W/stage.clientWidth){
+        active=-2;offset=[x,y]
+      }
+      box.onpointermove(e)
+    }
+    box.onpointermove=e=>{
+      if(active===-1||pointer!==e.pointerId)return
+      const [x,y]=point(e),clamp=(n,l,r)=>Math.max(l,Math.min(r,n))
+      if(active===-2){
+        const xs=origin.map(p=>p[0]),ys=origin.map(p=>p[1])
+        const dx=clamp(x-offset[0],-Math.min(...xs),W-Math.max(...xs)),dy=clamp(y-offset[1],-Math.min(...ys),H-Math.max(...ys))
+        q=origin.map(([a,b])=>[a+dx,b+dy])
+      }else{
+        const a=clamp(x+offset[0],0,W),b=clamp(y+offset[1],0,H)
+        const next=q.slice();next[active]=[a,b]
+        if(next.every(([u,v],i)=>{
+          const [j,k]=next[(i+1)%4],[l,m]=next[(i+2)%4]
+          return (j-u)*(m-v)-(k-v)*(l-u)>W*H*.00008
+        })&&Math.hypot(...next[0].map((n,i)=>n-next[1][i]))+Math.hypot(...next[2].map((n,i)=>n-next[3][i]))<2*(Math.hypot(...next[0].map((n,i)=>n-next[3][i]))+Math.hypot(...next[1].map((n,i)=>n-next[2][i]))))q=next
+        lens.hidden=false;lens.style.left=a<W/2?'auto':'0';lens.style.right=a<W/2?'0':'auto'
+        const lc=lens.getContext('2d'),size=W/stage.clientWidth*40
+        lc.fillStyle='#413e38';lc.fillRect(0,0,160,160);lc.drawImage(base,a-size/2,b-size/2,size,size,0,0,160,160)
+        lc.fillStyle='#dfff80';lc.fillRect(79,0,2,160);lc.fillRect(0,79,160,2)
+      }
+      cancelAnimationFrame(raf);raf=requestAnimationFrame(paint)
+    }
+    box.onlostpointercapture=()=>{active=-1;lens.hidden=true;paint()}
+    lens.width=lens.height=160;lens.hidden=true
+    box.append(stage,lens);result.append(sample,hint)
+    bar.append(button('Всё фото',()=>{if(W<=H*2){q=[[0,0],[W,0],[W,H],[0,H]];paint()}else alert('Сначала поверни фото вертикально.')}),button('Повернуть',()=>{angle=(angle+1)%4;init()}),button('Сбросить',()=>{angle=0;init()}),button('Отмена',()=>d.close()))
+    d.append(el('strong','',spine?'Корешок':'Обложка'),el('p','','Совмести четыре точки с углами. Потяни за середину, чтобы сдвинуть рамку.'),box,result,adjust,bar,button('Использовать фото',()=>d.close('ok'),'btn btn-primary'))
+    init();document.body.append(d)
+    try{await new Promise(resolve=>{d.onclose=resolve;d.showModal();paint()})}
+    finally{cancelAnimationFrame(raf);d.remove()}
     if(d.returnValue!=='ok')return null
-    return resize(await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92)))
+    const output=el('canvas')
+    rectify(src,q,output,spine?800:1000,+slider.value/100)
+    return resize(await new Promise(resolve=>output.toBlob(resolve,'image/png')))
   }
   function bookDesign(form,old,controls){
     const m=old?meta(old):{format:'paper',color:colors[0]}
@@ -266,15 +357,16 @@ export async function init(repo){
     const preview=el('div','studio-actions'),upload=el('input')
     upload.type='file';upload.accept='image/*';upload.hidden=true
     const refresh=()=>{preview.replaceChildren();const spine=el('span','studio-spine');spine.style.background=m.color
-      if(m.spine)spine.append(photo(m.spine,'Корешок'));else spine.append(el('span','',controls.title.value||'Название книги'))
-      preview.append(spine,swatches)}
+      if(m.spine)fitBook(spine,m.spine,'Корешок');else spine.append(el('span','',controls.title.value||'Название книги'))
+      preview.append(spine,swatches)
+      if(m.spine)preview.append(button('Выровнять корешок',async()=>{try{const data=await framePhoto(m.spine,true);if(data){m.spine=data;refresh()}}catch{alert('Не удалось обработать корешок.')}}))}
     for(const [i,color] of colors.entries()){
       const b=button('',()=>{m.color=color;delete m.spine;refresh()},'studio-swatch')
       b.style.background=color;b.setAttribute('aria-label','Цвет корешка '+(i+1));swatches.append(b)
     }
     controls.title.addEventListener('input',refresh)
     upload.onchange=async()=>{if(!upload.files[0])return;try{const result=await framePhoto(upload.files[0],true);upload.value='';if(result){m.spine=result;refresh()}}catch{alert('Не удалось открыть изображение.')}}
-    form.append(line,el('small','card-text','Корешок · выбери цвет или загрузи узкое вертикальное фото'),preview,upload,button('Фото корешка',()=>upload.click(),'btn btn-secondary'))
+    form.append(line,el('small','card-text','Корешок · выбери цвет или фото, на котором видны все четыре угла'),preview,upload,button('Фото корешка',()=>upload.click(),'btn btn-secondary'))
     refresh()
     return {format,save:stamp=>put('book.'+stamp,{...m,format:format.value})}
   }
@@ -394,6 +486,12 @@ export async function init(repo){
         strip.replaceChildren()
         images.forEach((url,i)=>{
           const tile=button('',()=>{images.splice(i,1);previews()},'grow-tile')
+          if(type==='book'){
+            const edit=button('',async()=>{try{const data=await framePhoto(url,false);if(data){images[i]=data;previews()}}catch{alert('Не удалось обработать обложку.')}},'crop-edit')
+            edit.append(photo(url,'Обложка'),el('span','','Выровнять обложку'))
+            strip.append(edit,button('Заменить',()=>picker.click()),button('Убрать',()=>{images.splice(i,1);previews()}))
+            return
+          }
           tile.setAttribute('aria-label','Убрать фото '+(i+1))
           tile.append(photo(url,''),el('span','','×'));strip.append(tile)
         })
@@ -401,10 +499,10 @@ export async function init(repo){
       }
       picker.onchange=async()=>{
         const files=[...picker.files];picker.value=''
-        if(images.length+files.length>max){error.textContent='Можно добавить ещё фото · '+(max-images.length);return}
+        if(type!=='book'&&images.length+files.length>max){error.textContent='Можно добавить ещё фото · '+(max-images.length);return}
         error.textContent='Обработка фото…';submit.disabled=add.disabled=busy=true
         try{
-          for(const file of files){const image=type==='book'?await framePhoto(file,false):await resize(file);if(image)images.push(image)}
+          for(const file of files){const image=type==='book'?await framePhoto(file,false):await resize(file);if(image){if(type==='book')images[0]=image;else images.push(image)}}
           error.textContent=''
         }catch{error.textContent='Не удалось прочитать фото. Попробуй другое изображение.'}
         finally{submit.disabled=add.disabled=busy=false;previews()}
