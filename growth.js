@@ -205,6 +205,7 @@ export async function init(repo,shelfRpc){
   }
   // Source rectangle in shelf-objects.png and display width on the shelf.
   const art={
+ "Журавлики":[0,0,1024,1536,62],
  "Ваза": [
   14,
   0,
@@ -387,6 +388,13 @@ export async function init(repo,shelfRpc){
     const n=el('span','studio-object'),item=el('span','shelf-miniature')
     n.style.setProperty('--mini-width',size+'px')
     item.style.aspectRatio=w+' / '+h
+    if(name==='Журавлики'){
+      n.classList.add('paper-mobile')
+      n.append(item)
+      return n
+    }
+    const feet={'Ваза':1,'Свеча':10,'Часы':2,'Ёлка':2,'Подарки':2,'Кактус':1,'Папоротник':4,'Тюльпаны':3,'Кот':6,'Сова':3,'Глобус':2,'Луна':3,'Лампа':3,'Кофе':3,'Фотоаппарат':4,'Песочные часы':4,'Пейзаж':8,'Скрипка':4,'Кристаллы':7,'Флакон':4,'Снеговик':4,'Снежный шар':5,'Венок':8,'Пряничный домик':5,'Олень':5}
+    n.style.setProperty('--foot',((feet[name]||0)*size/w).toFixed(2)+'px')
     item.style.backgroundSize=(125400/w)+'% '+(125400/h)+'%'
     item.style.backgroundPosition=(100*x/(1254-w))+'% '+(100*y/(1254-h))+'%'
     if(name==='Свеча')item.classList.add('candle-lit')
@@ -446,6 +454,7 @@ export async function init(repo,shelfRpc){
     if(!row.children.length)row.append(button('＋ Мои виды тренировок',configure))
     out.append(row,button('Добавить тренировку',()=>editor('workout'),'btn btn-primary'))
   }
+  let rackObserver
   function shelf(books){
     const controls=el('div','studio-actions')
     const all=rows.filter(r=>r.kind==='book')
@@ -469,7 +478,7 @@ export async function init(repo,shelfRpc){
         }
         opts.scrollTop=0;dialog.scrollTop=0
       }
-      tabs.append(button('Для дома · 18',()=>group(false)),button('Новый год · 7',()=>group(true)))
+      tabs.append(button('Для дома · 19',()=>group(false)),button('Новый год · 7',()=>group(true)))
       dialog.append(tabs,opts,toggle);group(false)
 
     }))
@@ -477,6 +486,7 @@ export async function init(repo,shelfRpc){
     scope.parentElement.append(controls)
     const frame=el('div','cabinet-frame')
     frame.setAttribute('aria-hidden','true')
+    frame.append(el('div','cabinet-interior'))
     rack.append(frame)
     const turns=get('turns',{})
     const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
@@ -501,6 +511,7 @@ export async function init(repo,shelfRpc){
       tile.setAttribute('aria-label',r?r.title:name)
       tile.classList.toggle('picked',picked===id)
       tile.append(r?cover(r,wide(r)):decor(name))
+      if(!r&&name==='Журавлики')tile.classList.add('hanging')
       tile.dataset.key=id
       tile.style.setProperty('--book-h',(118+Array.from(id).reduce((a,b)=>a+b.charCodeAt(0),0)%20)+'px')
       if(arrange){
@@ -532,6 +543,22 @@ export async function init(repo,shelfRpc){
     }
     if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
     out.append(rack)
+    const first=rack.querySelector('.hanging')
+    if(first){
+      const gap=el('span','shelf-break')
+      gap.setAttribute('aria-hidden','true')
+      const layout=()=>{
+        gap.remove()
+        if(first.offsetTop===0){
+          gap.style.height=first.previousElementSibling===frame?'170px':'0'
+          first.before(gap)
+        }
+      }
+      layout()
+      rackObserver=new ResizeObserver(layout)
+      for(const child of rack.querySelectorAll('.studio-tile'))rackObserver.observe(child)
+      rackObserver.observe(rack)
+    }
   }
   function rectify(src,quad,dest,height,widthScale=1){
     const [[x,y],[a,b],[c,d],[e,f]]=quad
@@ -884,6 +911,7 @@ export async function init(repo,shelfRpc){
     tile.append(body);return tile
   }
   function render(){
+    rackObserver?.disconnect()
     out.replaceChildren()
     chrome()
     if(landing)return dashboard()
