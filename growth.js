@@ -77,7 +77,333 @@ function progress(value,total){
 export async function init(repo){
   const out=by('content'),dialog=by('dialog'),filter=by('select'),query=by('query'),scope=by('scope')
   let rows=[],kind='diary',month=today().slice(0,7),day='',calendar=false,ticket=0,limit=20
-  const types=()=>[...new Set([...sports,...rows.filter(r=>r.kind==='workout'&&(!r.scope||scope.value==='all'||r.scope===scope.value)).map(r=>r.title)])]
+  const screen=out.closest('.screen'),heading=screen.querySelector('h1'),storage=window.ModoData.adapters.localStorage()
+  const get=(key,fallback)=>{try{return JSON.parse(storage.get('studio.'+key))??fallback}catch{return fallback}}
+  function put(k,v){try{storage.set('studio.'+k,JSON.stringify(v));return true}catch{alert('На устройстве недостаточно места. Настройки не сохранены.');return false}}
+  const colors=['#365b50','#9b503d','#6c565d','#87612e','#425042','#635471','#aa674e','#433b36']
+  const media={paper:'Бумажная',digital:'Электронная',audio:'Аудиокнига'}
+  const meta=r=>get('book.'+r.createdAt,{format:'paper',color:colors[Math.abs(Number(r.createdAt)||0)%colors.length]})
+  const namesOfSports=()=>get('sports',[])
+  let landing=true,arrange=false,picked=''
+  const legacyFace=get('face',false)
+  const nav=button('Дневник',()=>landing?go('diary'):front(),'studio-nav')
+  heading.parentElement.append(nav)
+  function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
+  function front(){landing=true;arrange=false;picked='';reset();screen.scrollTop=0}
+  function woodWall(){
+    if(screen.style.getPropertyValue('--timber'))return
+    const canvas=el('canvas'),w=canvas.width=720,h=canvas.height=1080
+    const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(w,h)
+    let seed=18277
+    function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+    for(let plank=0;plank<4;plank++){
+      const grain=Array.from({length:512},()=>rand()-.5)
+      const knotX=36+rand()*108,knotY=180+rand()*720
+      const tone=[0,-9,5,-4][plank]
+      for(let y=0;y<h;y++){
+        const angle=y*2*Math.PI/h,wave=4*Math.sin(angle+plank)+1.3*Math.sin(3*angle)+.4*Math.cos(8*angle)
+        for(let x=0;x<180;x++){
+          const i=(y*w+180*plank+x)*4,u=x-knotX,v=(y-knotY)*.41,r=Math.sqrt(u*u+v*v)
+          const bent=x+wave+u*26/(r+4)*Math.exp(-r/38)+.25*rand()
+          const ring=.5+.5*Math.sin(bent*.42+2*Math.sin(.08*bent)+plank)
+          const seam=x===0?-94:x===1?-53:x===2?-16:x===178?15:x===179?-40:0
+          const light=tone+seam+grain[Math.floor(2*bent)&511]*11+grain[Math.floor(.47*bent)&511]*9+rand()*10-5-11*ring**5+4*Math.cos(.09*bent)+3*Math.sin(angle*4+x*.04)-Math.exp(-r/11)*(44+19*Math.cos(r*1.45))
+          pixels.data[i]=202+light;pixels.data[i+1]=161+light;pixels.data[i+2]=122+light*.88;pixels.data[i+3]=255
+        }
+      }
+    }
+    ctx.putImageData(pixels,0,0)
+    screen.style.setProperty('--timber','url("'+canvas.toDataURL('image/jpeg',.88)+'")')
+  }
+  function chrome(){
+    if(!landing&&kind==='book')woodWall()
+    screen.classList.toggle('folio-open',!landing&&kind==='book')
+    by('tabs').hidden=true
+    scope.parentElement.hidden=landing
+    by('add').hidden=landing
+    heading.textContent=landing?'Саморазвитие':({book:'Книги',workout:'Тренировки',diary:'Дневник'})[kind]
+    nav.textContent=landing?'Дневник':'‹ Назад'
+  }
+  function minutes(){return sum(rows.filter(r=>r.kind==='workout'&&r.date===today()),'minutes')}
+  function dial(){
+    const goal=get('goal',45),n=minutes(),ratio=Math.min(n/goal,1)
+    const ring=el('div','studio-ring')
+    ring.innerHTML='<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84" stroke="#ffffff24"/><circle class="studio-fill" cx="100" cy="100" r="84" stroke="#d5ecab" pathLength="100" stroke-dasharray="100" stroke-dashoffset="'+(100-ratio*100)+'"/></svg>'
+    const value=el('div');value.append(el('strong','',n),el('span','','из '+goal+' мин'))
+    ring.append(value);return ring
+  }
+  const art={
+  "Ваза": "<path d=\"M35 58Q45 33 30 5M35 58Q14 25 14 18M36 56Q55 30 52 12\" fill=\"none\" stroke=\"#455031\" stroke-width=\"1.4\"/><g transform=\"translate(35 8) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(43.948462546120645 11.8) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(23.075707956398425 15.6) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(41.941277172658396 19.4) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(37.67467896920297 23.2) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(24.494573903738857 27) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(46.32434803332925 30.799999999999997) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(30.41514299379193 34.599999999999994) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(29.78521253513724 38.4) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(46.5338326940254 42.199999999999996) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(24.84535514989795 46) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><circle cx=\"18\" cy=\"30\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"17\" cy=\"29\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"23\" cy=\"32\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"22\" cy=\"31\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"46\" cy=\"20\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"45\" cy=\"19\" r=\".9\" fill=\"#fff5ce\"/><path fill=\"url(#@clay)\" d=\"M26 48h18v10C44 67 69 71 53 96Q51 100 35 100T17 96C1 71 26 67 26 58Z\"/><ellipse cx=\"35\" cy=\"48\" rx=\"10\" ry=\"2\" fill=\"url(#@gold)\"/><path d=\"M13 80Q35 87 57 80M13 84Q35 91 57 84\" stroke=\"#ffe2ac\" opacity=\".76\" fill=\"none\"/>",
+  "Свеча": "<ellipse cx=\"35\" cy=\"95\" rx=\"29\" ry=\"5\" fill=\"url(#@gold)\"/><rect x=\"17\" y=\"50\" width=\"36\" height=\"45\" rx=\"5\" fill=\"url(#@wax)\"/><ellipse cx=\"35\" cy=\"51\" rx=\"18\" ry=\"4\" fill=\"#ffe5a3\"/><path d=\"M35 52l-1 -10\" stroke=\"#423128\" stroke-width=\"2\"/><g class=\"flame\"><circle cx=\"35\" cy=\"39\" r=\"34\" fill=\"url(#@glow)\"/><path d=\"M34 47Q23 43 36 23C33 31 49 44 34 47\" fill=\"#ffab39\"/><path d=\"M35 47Q29 43 35 34Q42 44 35 47\" fill=\"#fffbd2\"/></g><rect x=\"17\" y=\"73\" width=\"36\" height=\"10\" fill=\"url(#@red)\"/><path d=\"M35 70l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z\" fill=\"#ffda86\"/>",
+  "Часы": "<rect x=\"4\" y=\"89\" width=\"62\" height=\"11\" rx=\"3\" fill=\"url(#@oak)\"/><circle cx=\"35\" cy=\"61\" r=\"33\" fill=\"url(#@oak)\"/><circle cx=\"35\" cy=\"61\" r=\"28\" fill=\"url(#@gold)\"/><circle cx=\"35\" cy=\"61\" r=\"24\" fill=\"#ffedc6\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(0 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(30 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(60 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(90 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(120 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(150 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(180 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(210 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(240 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(270 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(300 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(330 35 61)\"/><path d=\"M24 53L35 61 50 49\" fill=\"none\" stroke=\"#3b2519\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"35\" cy=\"61\" r=\"3\" fill=\"#b56c2a\"/>",
+  "Ёлка": "<rect x=\"24\" y=\"80\" width=\"22\" height=\"20\" rx=\"3\" fill=\"url(#@gold)\"/><path d=\"M35 45Q18 68 3 83Q35 96 67 83Q52 68 35 45\" fill=\"url(#@pine)\"/><path d=\"M35 27Q23 50 13 65Q35 78 57 65Q47 50 35 27\" fill=\"url(#@pine)\"/><path d=\"M35 9Q28 32 23 47Q35 60 47 47Q42 32 35 9\" fill=\"url(#@pine)\"/><path d=\"M26 31Q34 38 44 33M18 55Q35 62 52 49M10 76Q36 86 58 70\" fill=\"none\" stroke=\"#edc07a\" stroke-width=\"1.4\"/><path d=\"M35 0l3 7 8 1-6 5 2 8-7-5-7 5 2-8-6-5 8-1Z\" fill=\"url(#@gold)\"/><circle cx=\"32\" cy=\"29\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"31\" cy=\"28\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"42\" cy=\"47\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"41\" cy=\"46\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"25\" cy=\"52\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"24\" cy=\"51\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"35\" cy=\"70\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"34\" cy=\"69\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"17\" cy=\"78\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"16\" cy=\"77\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"52\" cy=\"73\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"51\" cy=\"72\" r=\".9\" fill=\"#fff5ce\"/>",
+  "Подарки": "<g transform=\"translate(6 65)\"><rect width=\"43\" height=\"35\" rx=\"2\" fill=\"url(#@red)\"/><rect x=\"-1\" width=\"45\" height=\"7\" fill=\"url(#@red)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(21.5 0)\"><rect x=\"-3\" width=\"6\" height=\"35\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g><g transform=\"translate(36 74)\"><rect width=\"32\" height=\"26\" rx=\"2\" fill=\"url(#@pine)\"/><rect x=\"-1\" width=\"34\" height=\"7\" fill=\"url(#@pine)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(16 0)\"><rect x=\"-3\" width=\"6\" height=\"26\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g><g transform=\"translate(12 43)\"><rect width=\"30\" height=\"22\" rx=\"2\" fill=\"url(#@pine)\"/><rect x=\"-1\" width=\"32\" height=\"7\" fill=\"url(#@pine)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(15 0)\"><rect x=\"-3\" width=\"6\" height=\"22\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g>"
+}
+  let decorSeq=0
+  function decor(name){
+    const n=el('span','studio-object'),prefix='deco'+(++decorSeq)+'-'
+    n.innerHTML=('<svg viewBox="0 0 70 100" aria-hidden="true"><defs><linearGradient id="@clay"><stop offset="0" stop-color="#693524"/><stop offset="0.2" stop-color="#ae5033"/><stop offset="0.4" stop-color="#e89668"/><stop offset="0.6" stop-color="#cc704b"/><stop offset="0.8" stop-color="#97442d"/><stop offset="1" stop-color="#54291f"/></linearGradient><linearGradient id="@gold"><stop offset="0" stop-color="#714121"/><stop offset="0.25" stop-color="#e2ac54"/><stop offset="0.5" stop-color="#ffe3a0"/><stop offset="0.75" stop-color="#c08031"/><stop offset="1" stop-color="#88522f"/></linearGradient><linearGradient id="@wax"><stop offset="0" stop-color="#b79a75"/><stop offset="0.25" stop-color="#f9e7bc"/><stop offset="0.5" stop-color="#fff4d9"/><stop offset="0.75" stop-color="#ecd0a1"/><stop offset="1" stop-color="#c2986a"/></linearGradient><linearGradient id="@pine"><stop offset="0" stop-color="#17382a"/><stop offset="0.3333333333333333" stop-color="#517455"/><stop offset="0.6666666666666666" stop-color="#284c36"/><stop offset="1" stop-color="#112e27"/></linearGradient><linearGradient id="@leaf"><stop offset="0" stop-color="#254632"/><stop offset="0.5" stop-color="#77945a"/><stop offset="1" stop-color="#436439"/></linearGradient><linearGradient id="@red"><stop offset="0" stop-color="#5d1219"/><stop offset="0.3333333333333333" stop-color="#de4f37"/><stop offset="0.6666666666666666" stop-color="#a52426"/><stop offset="1" stop-color="#61141d"/></linearGradient><linearGradient id="@glass"><stop offset="0" stop-color="#92b8bf"/><stop offset="0.3333333333333333" stop-color="#204654"/><stop offset="0.6666666666666666" stop-color="#0e2835"/><stop offset="1" stop-color="#47636b"/></linearGradient><linearGradient id="@oak"><stop offset="0" stop-color="#341d18"/><stop offset="0.25" stop-color="#925038"/><stop offset="0.5" stop-color="#c6804d"/><stop offset="0.75" stop-color="#633121"/><stop offset="1" stop-color="#371817"/></linearGradient><radialGradient id="@glow"><stop stop-color="#fffbd7"/><stop offset=".32" stop-color="#ffb646" stop-opacity=".67"/><stop offset="1" stop-color="#ff9633" stop-opacity="0"/></radialGradient></defs>'+art[name]+'</svg>').replaceAll('@',prefix)
+    return n
+  }
+  function fitBook(node,url,title){
+    const img=photo(url,title)
+    img.onload=()=>{node.style.aspectRatio=img.naturalWidth+' / '+img.naturalHeight}
+    node.classList.add('photo-book');node.append(img)
+  }
+  function cover(r,wide){
+    const m=meta(r),node=el('span',wide?'studio-cover':'studio-spine')
+    node.style.backgroundColor=m.color
+    const url=wide?r.image?.[0]:m.spine
+    if(url)fitBook(node,url,r.title)
+    else node.append(el('span','',r.title))
+    return node
+  }
+  function dashboard(){
+    const books=rows.filter(r=>r.kind==='book'),wrap=el('div','studio-hub')
+    const library=button('',()=>go('book'),'studio-door studio-library'),gym=button('',()=>go('workout'),'studio-door studio-gym')
+    const sample=el('span','studio-sample')
+    const demo=['Поэзия','Сад','Искусство','Проза','Атлас'].map((title,i)=>({title,createdAt:i,image:[]}))
+    for(const r of (books.length?books:demo).slice(0,5))sample.append(cover(r,false))
+    sample.append(decor('Ваза'))
+    library.append(el('b','','Книги'),el('small','',books.length?'На полке · '+books.length+'   /   Читаю · '+books.filter(r=>r.status==='reading').length:'Собрать свою полку'),sample)
+    gym.append(el('b','','Тренировки'),el('small','','Сегодня · '+Math.round(minutes()/get('goal',45)*100)+'% цели'),dial())
+    for(const b of [library,gym]){
+      const arrow=el('span','studio-arrow')
+      arrow.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L18 6M6.5 6H18v11.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      b.append(arrow)
+    }
+    wrap.append(library,gym);out.append(wrap)
+  }
+  function configure(){
+    head('Моя активность')
+    const form=el('form','grow-form'),goal=el('input','field'),sportsList=el('textarea','field')
+    goal.type='number';goal.min=1;goal.max=1440;goal.required=true;goal.value=get('goal',45)
+    sportsList.rows=6;sportsList.placeholder='Пилатес\nБег\nПлавание';sportsList.value=namesOfSports().join('\n')
+    for(const [title,node] of [['Цель на день, мин',goal],['Мои тренировки · по одной в строке',sportsList]]){
+      const label=el('label','grow-field',title);label.append(node);form.append(label)
+    }
+    form.append(el('small','card-text','Настройки сохраняются на этом устройстве.'),el('button','btn btn-primary','Сохранить'))
+    form.onsubmit=e=>{e.preventDefault();const values=[...new Set(sportsList.value.split('\n').map(t=>t.trim()).filter(Boolean))]
+      if(values.some(t=>t.length>150))return alert('Сократи название до 150 символов.')
+      if(put('goal',Number(goal.value))&&put('sports',values)){close();reset()}}
+    dialog.append(form)
+  }
+  function activity(){
+    const panel=el('div','studio-activity'),copy=el('div')
+    copy.append(el('small','','АКТИВНОСТЬ СЕГОДНЯ'),el('strong','',minutes()>=get('goal',45)?'Цель достигнута':'Ещё '+(get('goal',45)-minutes())+' мин'),button('Цель и виды',configure,'studio-config'))
+    panel.append(copy,dial());out.append(panel)
+    const row=el('div','studio-actions')
+    for(const name of namesOfSports())row.append(button('+ '+name,()=>editor('workout',null,name)))
+    if(!row.children.length)row.append(button('＋ Мои виды тренировок',configure))
+    out.append(row,button('Добавить тренировку',()=>editor('workout'),'btn btn-primary'))
+  }
+  function shelf(books){
+    const controls=el('div','studio-actions')
+    const all=rows.filter(r=>r.kind==='book')
+    const order=get('order',[]).filter(id=>id.startsWith('orn:')||all.some(b=>b.id===id))
+    for(const r of all)if(!order.includes(r.id))order.push(r.id)
+    const rack=el('div','studio-rack')
+    rack.classList.toggle('fairy',get('lights',true))
+    const save=()=>{put('order',order);picked='';render()}
+    controls.append(button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
+      head('На полку')
+      const opts=el('div','studio-actions')
+      for(const name of Object.keys(art)){
+        const b=button(name,()=>{order.push('orn:'+name+':'+Date.now());close();save()},'studio-orn')
+        b.prepend(decor(name));opts.append(b)
+      }
+      const on=get('lights',true)
+      dialog.append(opts,button(on?'Выключить гирлянды':'Включить гирлянды',()=>{put('lights',!on);close();render()},'btn btn-secondary'))
+    }))
+    out.append(controls)
+    const turns=get('turns',{})
+    const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
+    rack.dataset.edit=String(arrange)
+    const current=books.find(r=>r.id===picked)
+    if(arrange){
+      if(current)controls.append(button(wide(current)?'Повернуть корешком':'Повернуть обложкой',()=>{turns[picked]=!wide(current);put('turns',turns);render()}))
+      out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Перетащи предмет или коснись книги, чтобы её повернуть.'))
+      if(picked.startsWith('orn:'))out.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
+    }
+    const map=new Map(books.map(r=>[r.id,r]))
+    for(const id of order){
+      const r=map.get(id),name=id.split(':')[1]
+      if(!r&&!Object.hasOwn(art,name))continue
+      const tile=button('',()=>{
+        if(!arrange&&r)return show(r)
+        if(!arrange)arrange=true
+        if(!picked||picked===id){picked=picked?'':id;render();return}
+        const a=order.indexOf(picked),b=order.indexOf(id)
+        if(a>=0){order[a]=id;order[b]=picked;save()}
+      },'studio-tile')
+      tile.setAttribute('aria-label',r?r.title:name)
+      tile.classList.toggle('picked',picked===id)
+      tile.append(r?cover(r,wide(r)):decor(name))
+      tile.dataset.key=id
+      tile.style.setProperty('--book-h',(118+Array.from(id).reduce((a,b)=>a+b.charCodeAt(0),0)%20)+'px')
+      if(arrange){
+        let origin,drag=false,target
+        tile.onpointerdown=e=>{
+          if(!e.isPrimary||e.button!==0)return
+          origin=[e.clientX,e.clientY];tile.setPointerCapture(e.pointerId)
+        }
+        tile.onpointermove=e=>{
+          if(!origin||!e.isPrimary)return
+          const x=e.clientX-origin[0],y=e.clientY-origin[1]
+          if(!drag&&Math.hypot(x,y)<6)return
+          drag=true;tile.style.transform='translate('+x+'px,'+y+'px) scale(1.07)';tile.classList.add('flying')
+          target?.classList.remove('destination')
+          target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.studio-tile')
+          target?.classList.add('destination')
+        }
+        tile.onpointerup=tile.onpointercancel=e=>{
+          if(!origin||!e.isPrimary)return
+          origin=null
+          if(!drag)return
+          drag=false;tile.onclick=null
+          const dest=order.indexOf(target?.dataset.key)
+          if(e.type==='pointerup'&&dest>=0){order.splice(order.indexOf(id),1);order.splice(dest,0,id);save()}
+          else render()
+        }
+      }
+      rack.append(tile)
+    }
+    if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
+    out.append(rack)
+  }
+  function rectify(src,quad,dest,height,widthScale=1){
+    const [[x,y],[a,b],[c,d],[e,f]]=quad
+    const dist=(i,j)=>Math.hypot(quad[i][0]-quad[j][0],quad[i][1]-quad[j][1])
+    const ratio=(dist(0,1)+dist(2,3))/(dist(1,2)+dist(3,0))
+    const w=dest.width=Math.max(1,Math.round(height*ratio*widthScale)),h=dest.height=height
+    const ctx=dest.getContext('2d'),out=ctx.createImageData(w,h)
+    const det=(a-c)*(f-d)-(e-c)*(b-d),dx=x-a+c-e,dy=y-b+d-f
+    const g=(dx*(f-d)-dy*(e-c))/det,k=((a-c)*dy-(b-d)*dx)/det
+    const W=src.width,H=src.height,p=src.data
+    for(let j=0,i=0;j<h;j++){
+      const v=(j+.5)/h
+      for(let l=0;l<w;l++,i+=4){
+        const u=(l+.5)/w,t=1+g*u+k*v
+        const X=Math.max(0,Math.min(W-1.001,(x+(a*(1+g)-x)*u+(e*(1+k)-x)*v)/t-.5))
+        const Y=Math.max(0,Math.min(H-1.001,(y+(b*(1+g)-y)*u+(f*(1+k)-y)*v)/t-.5))
+        const m=4*((Y|0)*W+(X|0)),n=m+W*4,r=X%1,s=Y%1
+        for(let z=0;z<3;z++)out.data[i+z]=(1-s)*((1-r)*p[m+z]+r*p[m+4+z])+s*((1-r)*p[n+z]+r*p[n+4+z])
+        out.data[i+3]=255
+      }
+    }
+  ctx.putImageData(out,0,0)
+  }
+  async function framePhoto(file,spine){
+    const url=typeof file==='string'?file:URL.createObjectURL(file),img=new Image()
+    try{img.src=url;await img.decode()}finally{if(typeof file!=='string')URL.revokeObjectURL(url)}
+    const d=el('dialog','folio-frame'),base=el('canvas'),stage=el('canvas'),sample=el('canvas'),lens=el('canvas')
+    const ctx=base.getContext('2d',{willReadFrequently:true}),view=stage.getContext('2d')
+    const box=el('div','crop-box'),bar=el('div','crop-bar'),result=el('div','crop-result')
+    const hint=el('span','','Так будет выглядеть '+(spine?'корешок':'обложка'))
+    const adjust=el('label','book-width','Ширина'),slider=el('input'),percent=el('span','','100%')
+    slider.type='range';slider.min=60;slider.max=150;slider.value=100
+    slider.oninput=()=>{percent.textContent=slider.value+'%';paint()}
+    adjust.append(slider,percent)
+    let W,H,q,src,angle=0,active=-1,raf=0
+    function init(){
+      slider.value=100;percent.textContent="100%"
+      const scale=Math.min(1,2000/Math.max(img.naturalWidth,img.naturalHeight))
+      const w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale)
+      W=base.width=angle%2?h:w;H=base.height=angle%2?w:h
+      if(Math.min(W,H)<2)throw Error('size')
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+      ctx.translate(W/2,H/2);ctx.rotate(angle*Math.PI/2);ctx.drawImage(img,-w/2,-h/2,w,h)
+      src=ctx.getImageData(0,0,W,H)
+      stage.width=W;stage.height=H
+      const dw=Math.min(W,H*(spine ? .19:.68)),dh=Math.min(H,dw/(spine ? .19:.68))
+      const x=(W-dw)/2,y=(H-dh)/2
+      q=typeof file==='string'&&angle===0?[[0,0],[W,0],[W,H],[0,H]]:[[x,y],[W-x,y],[W-x,H-y],[x,H-y]]
+      paint()
+    }
+    function paint(){
+      const unit=W/(stage.clientWidth||320)
+      view.drawImage(base,0,0)
+      view.beginPath();view.rect(0,0,W,H);view.moveTo(...q[0]);q.slice(1).forEach(p=>view.lineTo(...p));view.closePath()
+      view.fillStyle='#100d09aa';view.fill('evenodd')
+      view.strokeStyle='#e6ffac';view.lineWidth=2*unit;view.stroke()
+      q.forEach(([x,y],i)=>{
+        view.beginPath();view.arc(x,y,(i===active?9:7)*unit,0,Math.PI*2)
+        view.fillStyle='#fff';view.fill();view.strokeStyle='#245545';view.stroke()
+      })
+      rectify(src,q,sample,168,+slider.value/100)
+    }
+    function point(e){
+      const b=stage.getBoundingClientRect()
+      return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]
+    }
+    let origin,offset,pointer
+    box.onpointerdown=e=>{
+      if(!e.isPrimary)return
+      const [x,y]=point(e),dist=q.map(([a,b])=>Math.hypot(a-x,b-y))
+      active=dist.indexOf(Math.min(...dist))
+      pointer=e.pointerId;box.setPointerCapture(pointer)
+      origin=q.map(p=>p.slice())
+      offset=[q[active][0]-x,q[active][1]-y]
+      if(Math.min(...dist)>22*W/stage.clientWidth){
+        active=-2;offset=[x,y]
+      }
+      box.onpointermove(e)
+    }
+    box.onpointermove=e=>{
+      if(active===-1||pointer!==e.pointerId)return
+      const [x,y]=point(e),clamp=(n,l,r)=>Math.max(l,Math.min(r,n))
+      if(active===-2){
+        const xs=origin.map(p=>p[0]),ys=origin.map(p=>p[1])
+        const dx=clamp(x-offset[0],-Math.min(...xs),W-Math.max(...xs)),dy=clamp(y-offset[1],-Math.min(...ys),H-Math.max(...ys))
+        q=origin.map(([a,b])=>[a+dx,b+dy])
+      }else{
+        const a=clamp(x+offset[0],0,W),b=clamp(y+offset[1],0,H)
+        const next=q.slice();next[active]=[a,b]
+        if(next.every(([u,v],i)=>{
+          const [j,k]=next[(i+1)%4],[l,m]=next[(i+2)%4]
+          return (j-u)*(m-v)-(k-v)*(l-u)>W*H*.00008
+        })&&Math.hypot(...next[0].map((n,i)=>n-next[1][i]))+Math.hypot(...next[2].map((n,i)=>n-next[3][i]))<2*(Math.hypot(...next[0].map((n,i)=>n-next[3][i]))+Math.hypot(...next[1].map((n,i)=>n-next[2][i]))))q=next
+        lens.hidden=false;lens.style.left=a<W/2?'auto':'0';lens.style.right=a<W/2?'0':'auto'
+        const lc=lens.getContext('2d'),size=W/stage.clientWidth*40
+        lc.fillStyle='#413e38';lc.fillRect(0,0,160,160);lc.drawImage(base,a-size/2,b-size/2,size,size,0,0,160,160)
+        lc.fillStyle='#dfff80';lc.fillRect(79,0,2,160);lc.fillRect(0,79,160,2)
+      }
+      cancelAnimationFrame(raf);raf=requestAnimationFrame(paint)
+    }
+    box.onlostpointercapture=()=>{active=-1;lens.hidden=true;paint()}
+    lens.width=lens.height=160;lens.hidden=true
+    box.append(stage,lens);result.append(sample,hint)
+    bar.append(button('Всё фото',()=>{if(W<=H*2){q=[[0,0],[W,0],[W,H],[0,H]];paint()}else alert('Сначала поверни фото вертикально.')}),button('Повернуть',()=>{angle=(angle+1)%4;init()}),button('Сбросить',()=>{angle=0;init()}),button('Отмена',()=>d.close()))
+    d.append(el('strong','',spine?'Корешок':'Обложка'),el('p','','Совмести четыре точки с углами. Потяни за середину, чтобы сдвинуть рамку.'),box,result,adjust,bar,button('Использовать фото',()=>d.close('ok'),'btn btn-primary'))
+    init();document.body.append(d)
+    try{await new Promise(resolve=>{d.onclose=resolve;d.showModal();paint()})}
+    finally{cancelAnimationFrame(raf);d.remove()}
+    if(d.returnValue!=='ok')return null
+    const output=el('canvas')
+    rectify(src,q,output,spine?800:1000,+slider.value/100)
+    return resize(await new Promise(resolve=>output.toBlob(resolve,'image/png')))
+  }
+  function bookDesign(form,old,controls){
+    const m=old?meta(old):{format:'paper',color:colors[0]}
+    const format=el('select','field'),swatches=el('div','studio-actions'),line=el('label','grow-field','Формат')
+    options(format,Object.entries(media));format.value=m.format;line.append(format)
+    const preview=el('div','studio-actions'),upload=el('input')
+    upload.type='file';upload.accept='image/*';upload.hidden=true
+    const refresh=()=>{preview.replaceChildren();const spine=el('span','studio-spine');spine.style.background=m.color
+      if(m.spine)fitBook(spine,m.spine,'Корешок');else spine.append(el('span','',controls.title.value||'Название книги'))
+      preview.append(spine,swatches)
+      if(m.spine)preview.append(button('Выровнять корешок',async()=>{try{const data=await framePhoto(m.spine,true);if(data){m.spine=data;refresh()}}catch{alert('Не удалось обработать корешок.')}}))}
+    for(const [i,color] of colors.entries()){
+      const b=button('',()=>{m.color=color;delete m.spine;refresh()},'studio-swatch')
+      b.style.background=color;b.setAttribute('aria-label','Цвет корешка '+(i+1));swatches.append(b)
+    }
+    controls.title.addEventListener('input',refresh)
+    upload.onchange=async()=>{if(!upload.files[0])return;try{const result=await framePhoto(upload.files[0],true);upload.value='';if(result){m.spine=result;refresh()}}catch{alert('Не удалось открыть изображение.')}}
+    form.append(line,el('small','card-text','Корешок · выбери цвет или фото, на котором видны все четыре угла'),preview,upload,button('Фото корешка',()=>upload.click(),'btn btn-secondary'))
+    refresh()
+    return {format,save:stamp=>put('book.'+stamp,{...m,format:format.value})}
+  }
+  const types=()=>[...new Set([...namesOfSports(),...rows.filter(r=>r.kind==='workout'&&(!r.scope||scope.value==='all'||r.scope===scope.value)).map(r=>r.title)])]
   const close=()=>dialog.close()
   function head(title){
     const row=el('div','grow-between'),h=el('h2','card-title',title)
@@ -89,10 +415,11 @@ export async function init(repo){
   }
   function show(r){
     head(r.title)
+    if(r.kind==='book')dialog.append(el('p','card-text',media[meta(r).format]),cover(r,true))
     dialog.append(el('p','card-text',human(r.date)))
-    for(const url of r.image)dialog.append(photo(url,r.kind==='book'?'Обложка':'Фотография'))
+    if(r.kind!=='book')for(const url of r.image)dialog.append(photo(url,r.kind==='book'?'Обложка':'Фотография'))
     if(r.notes)dialog.append(el('p','grow-text',r.notes))
-    for(const k of fields[r.kind])if(r[k])dialog.append(el('p','grow-text',line(k,r[k])))
+    for(const k of fields[r.kind])if(r[k])dialog.append(el('p','grow-text',r.kind==='book'&&meta(r).format==='audio'&&['page','total'].includes(k)?(k==='page'?'Прослушано':'Длительность')+' · '+r[k]+' мин':line(k,r[k])))
     const message=el('p','field-error')
     const remove=button('В корзину',async()=>{
       if(!confirm('Переместить запись в корзину?'+(r.scope==='shared'?' Она исчезнет у обоих участников.':'')))return
@@ -102,7 +429,8 @@ export async function init(repo){
     actions.append(remove,button('Изменить',()=>editor(r.kind,r),'btn btn-primary'))
     dialog.append(actions,message,repo.history(r,close))
   }
-  function editor(type,old){
+  function editor(type,old,preset){
+    let design
     head(names[type])
     const form=el('form','grow-form'),controls={},images=[...(old?.image||[])]
     const error=el('p','field-error');error.role='alert'
@@ -128,6 +456,10 @@ export async function init(repo){
       const title=field('title',type==='book'?'Название книги':type==='workout'?'Вид тренировки':'Заголовок · необязательно')
       title.required=type!=='diary'
       if(type==='workout'){
+        if(preset)title.value=preset
+        const quick=el('div','studio-actions')
+        for(const name of namesOfSports())quick.append(button(name,()=>{title.value=name}))
+        form.append(quick)
         const data=el('datalist');data.id='grow-types'
         for(const t of types())data.append(new Option(t,t))
         title.setAttribute('list',data.id);title.placeholder='Выбери или введи свой вид';form.append(data)
@@ -152,9 +484,14 @@ export async function init(repo){
       field('events','События','textarea');field('reflection','Рефлексия','textarea')
     }else if(type==='book'){
       field('author','Автор')
+      design=bookDesign(form,old,controls)
       const status=field('status','Статус','select',Object.entries(statuses),'reading')
       const total=number('total',1,99999999,true),page=number('page',0,99999999,true)
       if(!old)page.value='0'
+      const units=()=>{const audio=design.format.value==='audio'
+        total.parentNode.firstChild.nodeValue=audio?'Длительность, мин':'Всего страниц'
+        page.parentNode.firstChild.nodeValue=audio?'Прослушано, мин':'Текущая страница'}
+      design.format.onchange=units;units()
       function syncPage(){
         page.readOnly=['done','planned'].includes(status.value)
         if(page.readOnly)page.value=status.value==='done'?total.value:'0'
@@ -182,6 +519,12 @@ export async function init(repo){
         strip.replaceChildren()
         images.forEach((url,i)=>{
           const tile=button('',()=>{images.splice(i,1);previews()},'grow-tile')
+          if(type==='book'){
+            const edit=button('',async()=>{try{const data=await framePhoto(url,false);if(data){images[i]=data;previews()}}catch{alert('Не удалось обработать обложку.')}},'crop-edit')
+            edit.append(photo(url,'Обложка'),el('span','','Выровнять обложку'))
+            strip.append(edit,button('Заменить',()=>picker.click()),button('Убрать',()=>{images.splice(i,1);previews()}))
+            return
+          }
           tile.setAttribute('aria-label','Убрать фото '+(i+1))
           tile.append(photo(url,''),el('span','','×'));strip.append(tile)
         })
@@ -189,10 +532,10 @@ export async function init(repo){
       }
       picker.onchange=async()=>{
         const files=[...picker.files];picker.value=''
-        if(images.length+files.length>max){error.textContent='Можно добавить ещё фото · '+(max-images.length);return}
+        if(type!=='book'&&images.length+files.length>max){error.textContent='Можно добавить ещё фото · '+(max-images.length);return}
         error.textContent='Обработка фото…';submit.disabled=add.disabled=busy=true
         try{
-          for(const file of files)images.push(await resize(file))
+          for(const file of files){const image=type==='book'?await framePhoto(file,false):await resize(file);if(image){if(type==='book')images[0]=image;else images.push(image)}}
           error.textContent=''
         }catch{error.textContent='Не удалось прочитать фото. Попробуй другое изображение.'}
         finally{submit.disabled=add.disabled=busy=false;previews()}
@@ -219,6 +562,8 @@ export async function init(repo){
       busy=submit.disabled=true
       try{
         await repo.save(data,false)
+        if(design)design.save(data.createdAt)
+        if(type==='workout'&&!namesOfSports().includes(data.title))put('sports',[...namesOfSports(),data.title])
         close()
         if(scope.value!=='all')scope.value=data.scope
         reset()
@@ -275,9 +620,13 @@ export async function init(repo){
   }
   function render(){
     out.replaceChildren()
+    chrome()
+    if(landing)return dashboard()
+    if(kind==='workout')activity()
     const active=rows.filter(r=>scope.value==='all'||scope.value===r.scope)
     const relevant=active.filter(r=>r.kind===kind)
     const searched=relevant.filter(r=>matches(r,query.value,filter.value))
+    if(kind==='book')shelf(searched)
     let list=searched
     if(calendar){
       out.append(calendarView(searched))
@@ -290,7 +639,7 @@ export async function init(repo){
     if(kind==='book')top.append(button('+ Цель',()=>editor('goal'),'grow-link'))
     out.append(top)
     const counters=el('div','glass-card grow-stats')
-    for(const [label,value] of stats(kind,list)){
+    for(const [label,value] of stats(kind,list.map(r=>kind==='book'&&meta(r).format==='audio'?{...r,page:0}:r))){
       const stat=el('span','')
       stat.append(el('strong','',value),el('small','',label))
       counters.append(stat)
@@ -301,12 +650,13 @@ export async function init(repo){
         const box=button('',()=>show(goal),'glass-card grow-goal')
         box.append(el('small','','Цель'))
         const books=relevant.filter(b=>b.scope===goal.scope)
-        for(const [k,value] of [['books',books.filter(b=>b.status==='done').length],['pages',sum(books,'page')]]){
+        for(const [k,value] of [['books',books.filter(b=>b.status==='done').length],['pages',sum(books.filter(r=>meta(r).format!=='audio'),'page')]]){
           if(+goal[k])box.append(el('span','',labels[k]+' · '+value+' из '+goal[k]),progress(value,+goal[k]))
         }
         out.append(box)
       }
     }
+    if(kind==='book')return
     if(!list.length){
       const empty=el('div','grow-empty')
       empty.append(el('p','card-text',relevant.length?'По выбранным условиям записей нет.':({diary:'Здесь появятся записи о твоих днях.',book:'Добавь первую книгу на полку.',workout:'Здесь появится история тренировок.'})[kind]))
@@ -336,6 +686,7 @@ export async function init(repo){
   by('tabs').onclick=e=>{
     const current=e.target.closest('button')
     if(!current)return
+    landing=false;arrange=false;picked='';screen.scrollTop=0
     kind=current.value
     for(const node of by('tabs').children){
       node.classList.toggle('is-active',node===current)
@@ -368,5 +719,5 @@ export async function init(repo){
   await load()
   by('add').disabled=false
   window.addEventListener('modo-growth-change',load)
-  document.querySelector('[data-tab="growth"]').addEventListener('click',load)
+  document.querySelector('[data-tab="growth"]').addEventListener('click',()=>{front();load()})
 }
