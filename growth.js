@@ -130,7 +130,11 @@ export async function init(repo){
     sample.append(decor('Ваза'))
     library.append(el('b','','Книги'),el('small','',books.length?'На полке · '+books.length+'   /   Читаю · '+books.filter(r=>r.status==='reading').length:'Собрать свою полку'),sample)
     gym.append(el('b','','Тренировки'),el('small','','Сегодня · '+Math.round(minutes()/get('goal',45)*100)+'% цели'),dial())
-    for(const b of [library,gym])b.append(el('span','studio-arrow','↗'))
+    for(const b of [library,gym]){
+      const arrow=el('span','studio-arrow')
+      arrow.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L18 6M6.5 6H18v11.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      b.append(arrow)
+    }
     wrap.append(library,gym);out.append(wrap)
   }
   function configure(){

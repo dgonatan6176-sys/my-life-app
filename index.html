@@ -82,7 +82,11 @@
 @container(max-width:276px){#alloc .af-date span,#alloc .af-top select{font-size:12px}}
 </style><style>
 #screen-growth #grow-tabs,#screen-growth [hidden]{display:none!important}
-#screen-growth .screen-header{gap:8px;align-items:center}
+#screen-growth .screen-header{column-gap:8px;row-gap:0;align-items:start}
+#screen-growth .module-more>summary{right:52px}
+#screen-growth .screen-header:has(#grow-add[hidden]) summary{right:0}
+#screen-growth .module-more>summary,#screen-growth #grow-add{box-sizing:border-box;width:44px;height:44px;display:grid;place-items:center;margin:0;padding:0;border-radius:15px;align-self:start}
+#screen-growth .screen-header svg{display:block;width:24px;height:24px}
 #screen-growth .studio-nav,.studio-config{font:550 13px Manrope,sans-serif;padding:10px 14px;border-radius:24px;border:0;background:var(--muted-panel);color:var(--text);white-space:nowrap}
 #grow-content .studio-hub{display:grid;grid-template-rows:1fr 1fr;gap:14px;min-height:calc(100dvh - 235px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
 #grow-content .studio-door,.studio-activity{border:0;border-radius:30px;position:relative;overflow:hidden;padding:23px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:7px;font-family:Manrope,sans-serif;min-height:236px;width:100%;box-sizing:border-box}
@@ -132,7 +136,9 @@
 @keyframes studioArc{from{stroke-dashoffset:100}}
 .studio-tile>*,.studio-arrow{transition:translate .32s,rotate .3s}
 .studio-tile:hover>*{translate:0 -10px}
-.studio-door:hover .studio-arrow{rotate:45deg}
+#grow-content .studio-arrow{border:none;width:40px;height:40px;background:rgba(255,255,255,.15);pointer-events:none}
+#grow-content .studio-library .studio-arrow{background:rgba(255,255,255,.39)}
+@media(hover:hover){.studio-door:hover .studio-arrow{translate:2px -2px}}
 .studio-door,.studio-rack,.studio-activity{animation:mt-rise .48s backwards}
 .studio-door:nth-child(2){animation-delay:.1s}
 .studio-sample>*{animation:mt-rise .65s .15s backwards}}
@@ -270,7 +276,7 @@
         <header class="screen-header screen-header-row">
           <div><h1>Саморазвитие</h1><p class="subtitle" role="status">Подключение…</p></div>
           <details class="module-more">
-            <summary aria-label="Другие действия">•••</summary>
+            <summary aria-label="Другие действия"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
             <div class="module-tools"></div>
           </details>
           <button type="button" class="icon-btn add-btn" id="grow-add" aria-label="Добавить запись" disabled>
@@ -494,6 +500,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=48"></script>
+  <script src="auth.js?v=49"></script>
 </body>
 </html>

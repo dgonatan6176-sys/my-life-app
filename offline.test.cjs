@@ -38,7 +38,7 @@ test('shell includes every declared static dependency',async()=>{
   assert(w.memory.has(origin+'live.js?v=1'))
   assert(w.memory.has(origin+'calendar.js?v=6'))
   assert(w.memory.has(origin+'library.js?v=5'))
-  assert(w.memory.has(origin+'growth.js?v=5'))
+  assert(w.memory.has(origin+'growth.js?v=6'))
   assert(w.memory.has(origin+'pilot/sync.js?v=12')&&w.memory.has(origin+'pilot/planner.mjs'))
   assert(![...w.memory.keys()].some(x=>!x.startsWith(origin)||x.includes('test.')))
 })
