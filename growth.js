@@ -84,7 +84,8 @@ export async function init(repo){
   const media={paper:'Бумажная',digital:'Электронная',audio:'Аудиокнига'}
   const meta=r=>get('book.'+r.createdAt,{format:'paper',color:colors[Math.abs(Number(r.createdAt)||0)%colors.length]})
   const namesOfSports=()=>get('sports',[])
-  let landing=true,arrange=false,picked='',face=get('face',false)
+  let landing=true,arrange=false,picked=''
+  const legacyFace=get('face',false)
   const nav=button('Дневник',()=>landing?go('diary'):front(),'studio-nav')
   heading.parentElement.append(nav)
   function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
@@ -204,7 +205,7 @@ export async function init(repo){
     const rack=el('div','studio-rack')
     rack.classList.toggle('fairy',get('lights',true))
     const save=()=>{put('order',order);picked='';render()}
-    controls.append(button(face?'Корешки':'Обложки',()=>{face=!face;put('face',face);for(const r of books)turns[r.id]=face;put('turns',turns);render()}),button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
+    controls.append(button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
       head('На полку')
       const opts=el('div','studio-actions')
       for(const name of Object.keys(art)){
@@ -216,7 +217,7 @@ export async function init(repo){
     }))
     out.append(controls)
     const turns=get('turns',{})
-    const wide=r=>turns[r.id]??(face||!!(r.image?.[0]&&!meta(r).spine))
+    const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
     rack.dataset.edit=String(arrange)
     const current=books.find(r=>r.id===picked)
     if(arrange){
