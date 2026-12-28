@@ -86,7 +86,7 @@ export async function init(repo){
   const namesOfSports=()=>get('sports',[])
   let landing=true,arrange=false,picked='',face=get('face',false)
   const nav=button('Дневник',()=>landing?go('diary'):front(),'studio-nav')
-  heading.parentElement.after(nav)
+  heading.parentElement.append(nav)
   function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
   function front(){landing=true;arrange=false;picked='';reset();screen.scrollTop=0}
   function chrome(){
