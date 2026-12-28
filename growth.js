@@ -486,6 +486,7 @@ export async function init(repo,shelfRpc){
     scope.parentElement.append(controls)
     const frame=el('div','cabinet-frame')
     frame.setAttribute('aria-hidden','true')
+    frame.append(el('div','cabinet-interior'))
     rack.append(frame)
     const turns=get('turns',{})
     const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
