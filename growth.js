@@ -119,6 +119,7 @@ export async function init(repo){
     if(!landing&&kind==='book')woodWall()
     screen.classList.toggle('folio-open',!landing&&kind==='book')
     by('tabs').hidden=true
+    scope.parentElement.querySelector('.book-tools')?.remove()
     scope.parentElement.hidden=landing
     by('add').hidden=landing
     heading.textContent=landing?'Саморазвитие':({book:'Книги',workout:'Тренировки',diary:'Дневник'})[kind]
@@ -247,13 +248,17 @@ export async function init(repo){
       dialog.append(tabs,opts,toggle);group(false)
 
     }))
-    out.append(controls)
+    controls.classList.add('book-tools')
+    scope.parentElement.append(controls)
+    const frame=el('div','cabinet-frame')
+    frame.setAttribute('aria-hidden','true')
+    rack.append(frame)
     const turns=get('turns',{})
     const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
     rack.dataset.edit=String(arrange)
     const current=books.find(r=>r.id===picked)
     if(arrange){
-      if(current)controls.append(button(wide(current)?'Повернуть корешком':'Повернуть обложкой',()=>{turns[picked]=!wide(current);put('turns',turns);render()}))
+      if(current)out.append(button(wide(current)?'Повернуть корешком':'Повернуть обложкой',()=>{turns[picked]=!wide(current);put('turns',turns);render()}))
       out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Перетащи предмет или коснись книги, чтобы её повернуть.'))
       if(picked.startsWith('orn:'))out.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
     }
@@ -719,6 +724,7 @@ export async function init(repo){
     const current=e.target.closest('button')
     if(!current)return
     landing=false;arrange=false;picked='';screen.scrollTop=0
+    screen.querySelector('.module-more').open=false
     kind=current.value
     for(const node of by('tabs').children){
       node.classList.toggle('is-active',node===current)
