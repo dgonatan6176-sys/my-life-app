@@ -166,6 +166,12 @@
 #grow-content .studio-tile.flying{z-index:10;pointer-events:none;filter:drop-shadow(0 8px 6px #3218)}
 .studio-tile.destination>*{outline:3px solid #fff1bc;translate:0 -9px}
 @media(prefers-reduced-motion:no-preference){.studio-tile.picked>*{animation:folioTurn .42s ease-out}@keyframes folioTurn{from{transform:perspective(450px) rotateY(72deg)}to{transform:perspective(450px) rotateY(0)}}}
+</style><style>
+#grow-content .studio-tile:not(.picked):not(.destination):hover>*{translate:none}
+#screen-growth.folio-open .grow-tools:has(#grow-filter[aria-expanded=false]){padding:0;margin:0;min-height:0;justify-content:center}
+#screen-growth.folio-open #grow-filter{border-radius:18px;padding:6px 14px;background:#fff5e7ed;color:#412820;font-size:13px}
+#screen-growth.folio-open #grow-content .studio-tile .studio-object{margin:0;line-height:0}
+#screen-growth.folio-open #grow-content .studio-tile .studio-object svg{width:66px;height:94px;margin:0}
 </style></head>
 <body>
   <div id="login"></div>
