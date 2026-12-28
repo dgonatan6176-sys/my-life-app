@@ -437,11 +437,11 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
         try{
           const {mount}=await import('./pilot/ui.js?v=19');
           const {cachedRpc}=await import('./plant-model.js?v=2');
-          const growth=await import('./growth.js?v=13');
+          const growth=await import('./growth.js?v=14');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'growth'));
           window.ModoGrowth=await mount(user.id,rpc,growth);
-          await growth.init(window.ModoGrowth);
+          await growth.init(window.ModoGrowth,(action,body)=>plannerRpc(action,body,'shelf'));
         }catch{
           document.querySelector('#screen-growth .subtitle').textContent='Раздел недоступен. Обновите страницу.';
           document.querySelector('#grow-add').disabled=true;

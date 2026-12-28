@@ -74,12 +74,82 @@ function progress(value,total){
   p.max=total;p.value=Math.min(value,total)
   return p
 }
-export async function init(repo){
+export async function init(repo,shelfRpc){
   const out=by('content'),dialog=by('dialog'),filter=by('select'),query=by('query'),scope=by('scope')
   let rows=[],kind='diary',month=today().slice(0,7),day='',calendar=false,ticket=0,limit=20
   const screen=out.closest('.screen'),heading=screen.querySelector('h1'),storage=window.ModoData.adapters.localStorage()
-  const get=(key,fallback)=>{try{return JSON.parse(storage.get('studio.'+key))??fallback}catch{return fallback}}
-  function put(k,v){try{storage.set('studio.'+k,JSON.stringify(v));return true}catch{alert('На устройстве недостаточно места. Настройки не сохранены.');return false}}
+  const shelfKey=k=>['order','turns','lights'].includes(k)||/^book\.\d{10,16}$/.test(k)
+  const local=(k,fallback)=>{try{return JSON.parse(storage.get('studio.'+k))??fallback}catch{return fallback}}
+  const known={},memory=new Map()
+  const get=(k,fallback)=>memory.has(k)?structuredClone(memory.get(k)):local(k,fallback)
+  const notice=el('small','card-text')
+  notice.setAttribute('role','status');notice.hidden=true
+  screen.querySelector('.grow-tools').after(notice)
+  let running=false,repeat=false,needsRender=false
+  function cache(k,v){
+    try{storage.set('studio.'+k,JSON.stringify(v));memory.delete(k)}
+    catch{memory.set(k,structuredClone(v));throw Error('quota')}
+  }
+  function put(k,v){
+    try{
+      if(shelfKey(k)){
+        const jobs=local('queue',{}),prior=get(k,k==='order'?[]:{})
+        const job={token:crypto.randomUUID()}
+        if(k==='order')job.remove=[...new Set([...(jobs[k]?.remove||[]),...prior.filter(id=>!v.includes(id))])].filter(id=>!v.includes(id))
+        if(k==='turns')job.keys=[...new Set([...(jobs[k]?.keys||[]),...Object.keys(v).filter(id=>prior[id]!==v[id])])]
+        jobs[k]=job
+        cache(k,v);cache('queue',jobs);delete known[k];syncShelf()
+      }else cache(k,v)
+      return true
+    }catch{alert('Недостаточно места для сохранения. Освободи место и повтори.');return false}
+  }
+  async function syncShelf(){
+    if(!shelfRpc)return
+    if(running){repeat=true;return}
+    running=true
+    try{
+      if(!local('imported',false)){
+        const jobs=local('queue',{})
+        for(const key of storage.keys()){
+          if(!key.startsWith('studio.'))continue
+          const k=key.slice(7)
+          if(shelfKey(k)&&!jobs[k]&&local(k,null)!==null)jobs[k]={token:crypto.randomUUID(),import:true}
+        }
+        cache('queue',jobs);cache('imported',true)
+      }
+      const jobs=Object.entries(local('queue',{}))
+      if(jobs.length){
+        notice.hidden=false;notice.textContent='Синхронизация полки…'
+        let next=0
+        async function send(){
+          while(next<jobs.length){
+            const [k,job]=jobs[next++]
+            let value=get(k,null)
+            if(k==='turns'&&job.keys)value=Object.fromEntries(job.keys.map(id=>[id,value[id]]))
+            await shelfRpc('write',{p_key:k,p_value:value,p_import:!!job.import,p_removed:job.remove||[]})
+            const remaining=local('queue',{})
+            if(remaining[k]?.token===job.token){delete remaining[k];cache('queue',remaining)}
+            delete known[k]
+          }
+        }
+        const sent=await Promise.allSettled([send(),send(),send()])
+        if(sent.some(x=>x.status==='rejected'))throw Error('pending')
+      }
+      const updates=await shelfRpc('read',{p_known:known})
+      for(const {k,v,rev} of updates){
+        if(!shelfKey(k)||local('queue',{})[k])continue
+        if(JSON.stringify(get(k,null))!==JSON.stringify(v)){
+          try{cache(k,v)}catch{}
+          needsRender=true
+        }
+        known[k]=rev
+      }
+      notice.hidden=true
+      if(needsRender&&!dialog.open&&!arrange){needsRender=false;render()}
+    }catch{
+      notice.hidden=false;notice.textContent='Полка не синхронизирована. Повторим при подключении.'
+    }finally{running=false;if(repeat){repeat=false;syncShelf()}}
+  }
   const colors=['#365b50','#9b503d','#6c565d','#87612e','#425042','#635471','#aa674e','#433b36']
   const media={paper:'Бумажная',digital:'Электронная',audio:'Аудиокнига'}
   const meta=r=>get('book.'+r.createdAt,{format:'paper',color:colors[Math.abs(Number(r.createdAt)||0)%colors.length]})
@@ -754,7 +824,10 @@ export async function init(repo){
       busy=submit.disabled=true
       try{
         await repo.save(data,false)
-        if(design)design.save(data.createdAt)
+        if(design){
+          design.save(data.createdAt)
+          if(old&&images[0]&&old.image?.[0]!==images[0])put('turns',{...get('turns',{}),[old.id]:true})
+        }
         if(type==='workout'&&!namesOfSports().includes(data.title))put('sports',[...namesOfSports(),data.title])
         close()
         if(scope.value!=='all')scope.value=data.scope
@@ -881,6 +954,7 @@ export async function init(repo){
     landing=false;arrange=false;picked='';screen.scrollTop=0
     screen.querySelector('.module-more').open=false
     kind=current.value
+    if(kind==='book')syncShelf()
     for(const node of by('tabs').children){
       node.classList.toggle('is-active',node===current)
       node.setAttribute('aria-pressed',String(node===current))
@@ -910,7 +984,12 @@ export async function init(repo){
     show(record)
   }
   await load()
+  syncShelf()
+  window.addEventListener('online',syncShelf)
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncShelf()})
+  window.addEventListener('storage',e=>{if(e.key?.includes('.studio.')){for(const k in known)delete known[k];needsRender=true}})
+  setInterval(()=>{if(!document.hidden&&(!screen.hidden||Object.keys(local('queue',{})).length))syncShelf()},15000)
   by('add').disabled=false
   window.addEventListener('modo-growth-change',load)
-  document.querySelector('[data-tab="growth"]').addEventListener('click',()=>{front();load()})
+  document.querySelector('[data-tab="growth"]').addEventListener('click',()=>{front();load();syncShelf()})
 }
