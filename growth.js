@@ -77,7 +77,145 @@ function progress(value,total){
 export async function init(repo){
   const out=by('content'),dialog=by('dialog'),filter=by('select'),query=by('query'),scope=by('scope')
   let rows=[],kind='diary',month=today().slice(0,7),day='',calendar=false,ticket=0,limit=20
-  const types=()=>[...new Set([...sports,...rows.filter(r=>r.kind==='workout'&&(!r.scope||scope.value==='all'||r.scope===scope.value)).map(r=>r.title)])]
+  const screen=out.closest('.screen'),heading=screen.querySelector('h1'),storage=window.ModoData.adapters.localStorage()
+  const get=(key,fallback)=>{try{return JSON.parse(storage.get('studio.'+key))??fallback}catch{return fallback}}
+  function put(k,v){try{storage.set('studio.'+k,JSON.stringify(v));return true}catch{alert('На устройстве недостаточно места. Настройки не сохранены.');return false}}
+  const colors=['#365b50','#9b503d','#6c565d','#87612e','#425042','#635471','#aa674e','#433b36']
+  const media={paper:'Бумажная',digital:'Электронная',audio:'Аудиокнига'}
+  const meta=r=>get('book.'+r.createdAt,{format:'paper',color:colors[Math.abs(Number(r.createdAt)||0)%colors.length]})
+  const namesOfSports=()=>get('sports',[])
+  let landing=true,arrange=false,picked='',face=get('face',false)
+  const nav=button('Дневник',()=>landing?go('diary'):front(),'studio-nav')
+  heading.parentElement.after(nav)
+  function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
+  function front(){landing=true;arrange=false;picked='';reset();screen.scrollTop=0}
+  function chrome(){
+    by('tabs').hidden=true
+    scope.parentElement.hidden=landing
+    by('add').hidden=landing
+    heading.textContent=landing?'Саморазвитие':({book:'Книги',workout:'Тренировки',diary:'Дневник'})[kind]
+    nav.textContent=landing?'Дневник':'‹ Назад'
+  }
+  function minutes(){return sum(rows.filter(r=>r.kind==='workout'&&r.date===today()),'minutes')}
+  function dial(){
+    const goal=get('goal',45),n=minutes(),ratio=Math.min(n/goal,1)
+    const ring=el('div','studio-ring')
+    ring.innerHTML='<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84" stroke="#ffffff24"/><circle class="studio-fill" cx="100" cy="100" r="84" stroke="#d5ecab" pathLength="100" stroke-dasharray="100" stroke-dashoffset="'+(100-ratio*100)+'"/></svg>'
+    const value=el('div');value.append(el('strong','',n),el('span','','из '+goal+' мин'))
+    ring.append(value);return ring
+  }
+  const art={
+    'Ваза':'<path fill="#a86146" d="M26 39h18v14c0 9 18 12 16 28Q58 98 49 99H21Q10 94 10 80c0-16 16-18 16-27Z"/><path fill="none" stroke="#435d43" stroke-width="2" d="M35 40Q28 10 14 8M35 41Q38 18 60 13"/><path fill="#637858" d="M28 24Q2 24 5 2q21 4 23 22M40 28q4-25 28-21Q62 27 40 28M34 34Q15 39 11 25q15-3 23 9"/>',
+    'Свеча':'<path fill="#edac48" d="M35 10q-21 29 0 30Q51 37 35 10"/><rect x="16" y="42" width="38" height="57" rx="6" fill="#fff0cb"/><path fill="#c9a880" d="M16 69h38v17H16z"/>',
+    'Часы':'<rect x="4" y="90" width="62" height="10" rx="4" fill="#583e32"/><circle cx="35" cy="60" r="33" fill="#815941"/><circle cx="35" cy="60" r="26" fill="#fff4d9"/><path d="M35 40v20l14 7" fill="none" stroke="#473527" stroke-width="3"/>'
+  }
+  function decor(name){
+    const n=el('span','studio-object')
+    n.innerHTML='<svg viewBox="0 0 70 100" aria-hidden="true">'+art[name]+'</svg>';return n
+  }
+  function cover(r,wide){
+    const m=meta(r),node=el('span',wide?'studio-cover':'studio-spine')
+    node.style.backgroundColor=m.color
+    const url=wide?r.image?.[0]:m.spine
+    if(url)node.append(photo(url,r.title))
+    else node.append(el('span','',r.title))
+    return node
+  }
+  function dashboard(){
+    const books=rows.filter(r=>r.kind==='book'),wrap=el('div','studio-hub')
+    const library=button('',()=>go('book'),'studio-door studio-library'),gym=button('',()=>go('workout'),'studio-door studio-gym')
+    const sample=el('span','studio-sample')
+    const demo=['Поэзия','Сад','Искусство','Проза','Атлас'].map((title,i)=>({title,createdAt:i,image:[]}))
+    for(const r of (books.length?books:demo).slice(0,5))sample.append(cover(r,false))
+    sample.append(decor('Ваза'))
+    library.append(el('b','','Книги'),el('small','',books.length?'На полке · '+books.length+'   /   Читаю · '+books.filter(r=>r.status==='reading').length:'Собрать свою полку'),sample)
+    gym.append(el('b','','Тренировки'),el('small','','Сегодня · '+Math.round(minutes()/get('goal',45)*100)+'% цели'),dial())
+    for(const b of [library,gym])b.append(el('span','studio-arrow','↗'))
+    wrap.append(library,gym);out.append(wrap)
+  }
+  function configure(){
+    head('Моя активность')
+    const form=el('form','grow-form'),goal=el('input','field'),sportsList=el('textarea','field')
+    goal.type='number';goal.min=1;goal.max=1440;goal.required=true;goal.value=get('goal',45)
+    sportsList.rows=6;sportsList.placeholder='Пилатес\nБег\nПлавание';sportsList.value=namesOfSports().join('\n')
+    for(const [title,node] of [['Цель на день, мин',goal],['Мои тренировки · по одной в строке',sportsList]]){
+      const label=el('label','grow-field',title);label.append(node);form.append(label)
+    }
+    form.append(el('small','card-text','Настройки сохраняются на этом устройстве.'),el('button','btn btn-primary','Сохранить'))
+    form.onsubmit=e=>{e.preventDefault();const values=[...new Set(sportsList.value.split('\n').map(t=>t.trim()).filter(Boolean))]
+      if(values.some(t=>t.length>150))return alert('Сократи название до 150 символов.')
+      if(put('goal',Number(goal.value))&&put('sports',values)){close();reset()}}
+    dialog.append(form)
+  }
+  function activity(){
+    const panel=el('div','studio-activity'),copy=el('div')
+    copy.append(el('small','','АКТИВНОСТЬ СЕГОДНЯ'),el('strong','',minutes()>=get('goal',45)?'Цель достигнута':'Ещё '+(get('goal',45)-minutes())+' мин'),button('Цель и виды',configure,'studio-config'))
+    panel.append(copy,dial());out.append(panel)
+    const row=el('div','studio-actions')
+    for(const name of namesOfSports())row.append(button('+ '+name,()=>editor('workout',null,name)))
+    if(!row.children.length)row.append(button('＋ Мои виды тренировок',configure))
+    out.append(row,button('Добавить тренировку',()=>editor('workout'),'btn btn-primary'))
+  }
+  function shelf(books){
+    const controls=el('div','studio-actions')
+    const all=rows.filter(r=>r.kind==='book')
+    const order=get('order',[]).filter(id=>id.startsWith('orn:')||all.some(b=>b.id===id))
+    for(const r of all)if(!order.includes(r.id))order.push(r.id)
+    const rack=el('div','studio-rack')
+    const save=()=>{put('order',order);picked='';render()}
+    controls.append(button(face?'Корешки':'Обложки',()=>{face=!face;put('face',face);render()}),button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
+      head('На полку')
+      const opts=el('div','studio-actions')
+      for(const name of Object.keys(art)){
+        const b=button(name,()=>{order.push('orn:'+name+':'+Date.now());close();save()},'studio-orn')
+        b.prepend(decor(name));opts.append(b)
+      }
+      dialog.append(opts)
+    }))
+    out.append(controls)
+    if(arrange){
+      out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Выбери книгу или декор для перемещения.'))
+      if(picked.startsWith('orn:'))out.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
+    }
+    const map=new Map(books.map(r=>[r.id,r]))
+    for(const id of order){
+      const r=map.get(id),name=id.split(':')[1]
+      if(!r&&!Object.hasOwn(art,name))continue
+      const tile=button('',()=>{
+        if(!arrange&&r)return show(r)
+        if(!arrange)arrange=true
+        if(!picked||picked===id){picked=picked?'':id;render();return}
+        const a=order.indexOf(picked),b=order.indexOf(id)
+        if(a>=0){order[a]=id;order[b]=picked;save()}
+      },'studio-tile')
+      tile.setAttribute('aria-label',r?r.title:name)
+      tile.classList.toggle('picked',picked===id)
+      tile.append(r?cover(r,face):decor(name))
+      rack.append(tile)
+    }
+    if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
+    out.append(rack)
+  }
+  function bookDesign(form,old,controls){
+    const m=old?meta(old):{format:'paper',color:colors[0]}
+    const format=el('select','field'),swatches=el('div','studio-actions'),line=el('label','grow-field','Формат')
+    options(format,Object.entries(media));format.value=m.format;line.append(format)
+    const preview=el('div','studio-actions'),upload=el('input')
+    upload.type='file';upload.accept='image/*';upload.hidden=true
+    const refresh=()=>{preview.replaceChildren();const spine=el('span','studio-spine');spine.style.background=m.color
+      if(m.spine)spine.append(photo(m.spine,'Корешок'));else spine.append(el('span','',controls.title.value||'Название книги'))
+      preview.append(spine,swatches)}
+    for(const [i,color] of colors.entries()){
+      const b=button('',()=>{m.color=color;delete m.spine;refresh()},'studio-swatch')
+      b.style.background=color;b.setAttribute('aria-label','Цвет корешка '+(i+1));swatches.append(b)
+    }
+    controls.title.addEventListener('input',refresh)
+    upload.onchange=async()=>{if(!upload.files[0])return;try{m.spine=await resize(upload.files[0]);refresh()}catch{alert('Не удалось открыть изображение.')}}
+    form.append(line,el('small','card-text','Корешок · выбери цвет или загрузи узкое вертикальное фото'),preview,upload,button('Фото корешка',()=>upload.click(),'btn btn-secondary'))
+    refresh()
+    return {format,save:stamp=>put('book.'+stamp,{...m,format:format.value})}
+  }
+  const types=()=>[...new Set([...namesOfSports(),...rows.filter(r=>r.kind==='workout'&&(!r.scope||scope.value==='all'||r.scope===scope.value)).map(r=>r.title)])]
   const close=()=>dialog.close()
   function head(title){
     const row=el('div','grow-between'),h=el('h2','card-title',title)
@@ -89,10 +227,11 @@ export async function init(repo){
   }
   function show(r){
     head(r.title)
+    if(r.kind==='book')dialog.append(el('p','card-text',media[meta(r).format]),cover(r,true))
     dialog.append(el('p','card-text',human(r.date)))
-    for(const url of r.image)dialog.append(photo(url,r.kind==='book'?'Обложка':'Фотография'))
+    if(r.kind!=='book')for(const url of r.image)dialog.append(photo(url,r.kind==='book'?'Обложка':'Фотография'))
     if(r.notes)dialog.append(el('p','grow-text',r.notes))
-    for(const k of fields[r.kind])if(r[k])dialog.append(el('p','grow-text',line(k,r[k])))
+    for(const k of fields[r.kind])if(r[k])dialog.append(el('p','grow-text',r.kind==='book'&&meta(r).format==='audio'&&['page','total'].includes(k)?(k==='page'?'Прослушано':'Длительность')+' · '+r[k]+' мин':line(k,r[k])))
     const message=el('p','field-error')
     const remove=button('В корзину',async()=>{
       if(!confirm('Переместить запись в корзину?'+(r.scope==='shared'?' Она исчезнет у обоих участников.':'')))return
@@ -102,7 +241,8 @@ export async function init(repo){
     actions.append(remove,button('Изменить',()=>editor(r.kind,r),'btn btn-primary'))
     dialog.append(actions,message,repo.history(r,close))
   }
-  function editor(type,old){
+  function editor(type,old,preset){
+    let design
     head(names[type])
     const form=el('form','grow-form'),controls={},images=[...(old?.image||[])]
     const error=el('p','field-error');error.role='alert'
@@ -128,6 +268,10 @@ export async function init(repo){
       const title=field('title',type==='book'?'Название книги':type==='workout'?'Вид тренировки':'Заголовок · необязательно')
       title.required=type!=='diary'
       if(type==='workout'){
+        if(preset)title.value=preset
+        const quick=el('div','studio-actions')
+        for(const name of namesOfSports())quick.append(button(name,()=>{title.value=name}))
+        form.append(quick)
         const data=el('datalist');data.id='grow-types'
         for(const t of types())data.append(new Option(t,t))
         title.setAttribute('list',data.id);title.placeholder='Выбери или введи свой вид';form.append(data)
@@ -152,9 +296,14 @@ export async function init(repo){
       field('events','События','textarea');field('reflection','Рефлексия','textarea')
     }else if(type==='book'){
       field('author','Автор')
+      design=bookDesign(form,old,controls)
       const status=field('status','Статус','select',Object.entries(statuses),'reading')
       const total=number('total',1,99999999,true),page=number('page',0,99999999,true)
       if(!old)page.value='0'
+      const units=()=>{const audio=design.format.value==='audio'
+        total.parentNode.firstChild.nodeValue=audio?'Длительность, мин':'Всего страниц'
+        page.parentNode.firstChild.nodeValue=audio?'Прослушано, мин':'Текущая страница'}
+      design.format.onchange=units;units()
       function syncPage(){
         page.readOnly=['done','planned'].includes(status.value)
         if(page.readOnly)page.value=status.value==='done'?total.value:'0'
@@ -219,6 +368,8 @@ export async function init(repo){
       busy=submit.disabled=true
       try{
         await repo.save(data,false)
+        if(design)design.save(data.createdAt)
+        if(type==='workout'&&!namesOfSports().includes(data.title))put('sports',[...namesOfSports(),data.title])
         close()
         if(scope.value!=='all')scope.value=data.scope
         reset()
@@ -275,9 +426,13 @@ export async function init(repo){
   }
   function render(){
     out.replaceChildren()
+    chrome()
+    if(landing)return dashboard()
+    if(kind==='workout')activity()
     const active=rows.filter(r=>scope.value==='all'||scope.value===r.scope)
     const relevant=active.filter(r=>r.kind===kind)
     const searched=relevant.filter(r=>matches(r,query.value,filter.value))
+    if(kind==='book')shelf(searched)
     let list=searched
     if(calendar){
       out.append(calendarView(searched))
@@ -290,7 +445,7 @@ export async function init(repo){
     if(kind==='book')top.append(button('+ Цель',()=>editor('goal'),'grow-link'))
     out.append(top)
     const counters=el('div','glass-card grow-stats')
-    for(const [label,value] of stats(kind,list)){
+    for(const [label,value] of stats(kind,list.map(r=>kind==='book'&&meta(r).format==='audio'?{...r,page:0}:r))){
       const stat=el('span','')
       stat.append(el('strong','',value),el('small','',label))
       counters.append(stat)
@@ -301,12 +456,13 @@ export async function init(repo){
         const box=button('',()=>show(goal),'glass-card grow-goal')
         box.append(el('small','','Цель'))
         const books=relevant.filter(b=>b.scope===goal.scope)
-        for(const [k,value] of [['books',books.filter(b=>b.status==='done').length],['pages',sum(books,'page')]]){
+        for(const [k,value] of [['books',books.filter(b=>b.status==='done').length],['pages',sum(books.filter(r=>meta(r).format!=='audio'),'page')]]){
           if(+goal[k])box.append(el('span','',labels[k]+' · '+value+' из '+goal[k]),progress(value,+goal[k]))
         }
         out.append(box)
       }
     }
+    if(kind==='book')return
     if(!list.length){
       const empty=el('div','grow-empty')
       empty.append(el('p','card-text',relevant.length?'По выбранным условиям записей нет.':({diary:'Здесь появятся записи о твоих днях.',book:'Добавь первую книгу на полку.',workout:'Здесь появится история тренировок.'})[kind]))
@@ -336,6 +492,7 @@ export async function init(repo){
   by('tabs').onclick=e=>{
     const current=e.target.closest('button')
     if(!current)return
+    landing=false;arrange=false;picked='';screen.scrollTop=0
     kind=current.value
     for(const node of by('tabs').children){
       node.classList.toggle('is-active',node===current)
@@ -368,5 +525,5 @@ export async function init(repo){
   await load()
   by('add').disabled=false
   window.addEventListener('modo-growth-change',load)
-  document.querySelector('[data-tab="growth"]').addEventListener('click',load)
+  document.querySelector('[data-tab="growth"]').addEventListener('click',()=>{front();load()})
 }

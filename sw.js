@@ -3,13 +3,13 @@
 const root=self.registration.scope
 // CacheStorage is shared by all service workers on this origin.
 const prefix='modo:public:'+encodeURIComponent(root)+':'
-const VERSION=prefix+'modo-test-allocation3'
-const authAsset='auth.js?v=46'
+const VERSION=prefix+'modo-test-studio1'
+const authAsset='auth.js?v=47'
 const assets=[
   authAsset,'live.js?v=1','task-tools.js?v=4','style.css?v=7','modo.css?v=3','plants.css?v=3','ivory.css?v=29',
   'dal.js?v=4','personal.js?v=3','connections.js?v=4','app.js?v=6','habits.js?v=9','planner.js?v=15','finance.js?v=19',
   'plant-art.js?v=1','plants.js?v=11','settings.js?v=24','home.js?v=23','menu.js?v=5','analytics.js?v=3',
-  'pilot/ui.js?v=19','pilot/sync.js?v=12','calendar.js?v=6','library.js?v=5','growth.js?v=3','plant-model.js?v=2','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest?cup=mosaic1',
+  'pilot/ui.js?v=19','pilot/sync.js?v=12','calendar.js?v=6','library.js?v=5','growth.js?v=4','plant-model.js?v=2','habit-model.js?v=1','pilot/planner.mjs','manrope.ttf','manifest.webmanifest?cup=mosaic1',
   'icon-192.png?cup=mosaic1','icon-512.png?cup=mosaic1','apple-touch-icon.png?cup=mosaic1','icon-152.png?cup=mosaic1','icon-167.png?cup=mosaic1','favicon-32.png?cup=mosaic1'
 ]
 const paths=new Set(assets.map(path=>new URL(path,root).href))
