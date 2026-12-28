@@ -90,6 +90,7 @@ export async function init(repo){
   function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
   function front(){landing=true;arrange=false;picked='';reset();screen.scrollTop=0}
   function chrome(){
+    screen.classList.toggle('folio-open',!landing&&kind==='book')
     by('tabs').hidden=true
     scope.parentElement.hidden=landing
     by('add').hidden=landing
@@ -167,7 +168,7 @@ export async function init(repo){
     for(const r of all)if(!order.includes(r.id))order.push(r.id)
     const rack=el('div','studio-rack')
     const save=()=>{put('order',order);picked='';render()}
-    controls.append(button(face?'Корешки':'Обложки',()=>{face=!face;put('face',face);render()}),button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
+    controls.append(button(face?'Корешки':'Обложки',()=>{face=!face;put('face',face);for(const r of books)turns[r.id]=face;put('turns',turns);render()}),button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
       head('На полку')
       const opts=el('div','studio-actions')
       for(const name of Object.keys(art)){
@@ -177,8 +178,13 @@ export async function init(repo){
       dialog.append(opts)
     }))
     out.append(controls)
+    const turns=get('turns',{})
+    const wide=r=>turns[r.id]??(face||!!(r.image?.[0]&&!meta(r).spine))
+    rack.dataset.edit=String(arrange)
+    const current=books.find(r=>r.id===picked)
     if(arrange){
-      out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Выбери книгу или декор для перемещения.'))
+      if(current)controls.append(button(wide(current)?'Повернуть корешком':'Повернуть обложкой',()=>{turns[picked]=!wide(current);put('turns',turns);render()}))
+      out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Перетащи предмет или коснись книги, чтобы её повернуть.'))
       if(picked.startsWith('orn:'))out.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
     }
     const map=new Map(books.map(r=>[r.id,r]))
@@ -194,11 +200,64 @@ export async function init(repo){
       },'studio-tile')
       tile.setAttribute('aria-label',r?r.title:name)
       tile.classList.toggle('picked',picked===id)
-      tile.append(r?cover(r,face):decor(name))
+      tile.append(r?cover(r,wide(r)):decor(name))
+      tile.dataset.key=id
+      tile.style.setProperty('--book-h',(118+Array.from(id).reduce((a,b)=>a+b.charCodeAt(0),0)%20)+'px')
+      if(arrange){
+        let origin,drag=false,target
+        tile.onpointerdown=e=>{
+          if(!e.isPrimary||e.button!==0)return
+          origin=[e.clientX,e.clientY];tile.setPointerCapture(e.pointerId)
+        }
+        tile.onpointermove=e=>{
+          if(!origin||!e.isPrimary)return
+          const x=e.clientX-origin[0],y=e.clientY-origin[1]
+          if(!drag&&Math.hypot(x,y)<6)return
+          drag=true;tile.style.transform='translate('+x+'px,'+y+'px) scale(1.07)';tile.classList.add('flying')
+          target?.classList.remove('destination')
+          target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.studio-tile')
+          target?.classList.add('destination')
+        }
+        tile.onpointerup=tile.onpointercancel=e=>{
+          if(!origin||!e.isPrimary)return
+          origin=null
+          if(!drag)return
+          drag=false;tile.onclick=null
+          const dest=order.indexOf(target?.dataset.key)
+          if(e.type==='pointerup'&&dest>=0){order.splice(order.indexOf(id),1);order.splice(dest,0,id);save()}
+          else render()
+        }
+      }
       rack.append(tile)
     }
     if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
     out.append(rack)
+  }
+  async function framePhoto(file,spine){
+    const src=URL.createObjectURL(file),img=new Image()
+    try{img.src=src;await img.decode()}finally{URL.revokeObjectURL(src)}
+    const d=el('dialog','folio-frame'),canvas=el('canvas')
+    canvas.width=spine?126:400;canvas.height=600
+    const ctx=canvas.getContext('2d'),bars=[]
+    function paint(){
+      const [zoom,x,y]=bars.map(b=>+b.value)
+      const scale=Math.max(canvas.width/img.width,600/img.height)*zoom/100
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,600)
+      ctx.drawImage(img,(canvas.width-img.width*scale)*x/100,(600-img.height*scale)*y/100,img.width*scale,img.height*scale)
+    }
+    d.append(el('strong','',spine?'Кадрирование корешка':'Кадрирование обложки'),canvas)
+    for(const title of ['Масштаб','По горизонтали','По вертикали']){
+      const label=el('label','',title),bar=el('input')
+      bar.type='range';bar.min=bars.length?0:100;bar.max=bars.length?100:500;bar.value=bars.length?50:100
+      bar.oninput=paint;bars.push(bar);label.append(bar);d.append(label)
+    }
+    paint()
+    d.append(button('Использовать фото',()=>d.close('ok'),'btn btn-primary'),button('Отмена',()=>d.close()))
+    document.body.append(d)
+    await new Promise(resolve=>{d.onclose=resolve;d.showModal()})
+    d.remove()
+    if(d.returnValue!=='ok')return null
+    return resize(await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92)))
   }
   function bookDesign(form,old,controls){
     const m=old?meta(old):{format:'paper',color:colors[0]}
@@ -214,7 +273,7 @@ export async function init(repo){
       b.style.background=color;b.setAttribute('aria-label','Цвет корешка '+(i+1));swatches.append(b)
     }
     controls.title.addEventListener('input',refresh)
-    upload.onchange=async()=>{if(!upload.files[0])return;try{m.spine=await resize(upload.files[0]);refresh()}catch{alert('Не удалось открыть изображение.')}}
+    upload.onchange=async()=>{if(!upload.files[0])return;try{const result=await framePhoto(upload.files[0],true);upload.value='';if(result){m.spine=result;refresh()}}catch{alert('Не удалось открыть изображение.')}}
     form.append(line,el('small','card-text','Корешок · выбери цвет или загрузи узкое вертикальное фото'),preview,upload,button('Фото корешка',()=>upload.click(),'btn btn-secondary'))
     refresh()
     return {format,save:stamp=>put('book.'+stamp,{...m,format:format.value})}
@@ -345,7 +404,7 @@ export async function init(repo){
         if(images.length+files.length>max){error.textContent='Можно добавить ещё фото · '+(max-images.length);return}
         error.textContent='Обработка фото…';submit.disabled=add.disabled=busy=true
         try{
-          for(const file of files)images.push(await resize(file))
+          for(const file of files){const image=type==='book'?await framePhoto(file,false):await resize(file);if(image)images.push(image)}
           error.textContent=''
         }catch{error.textContent='Не удалось прочитать фото. Попробуй другое изображение.'}
         finally{submit.disabled=add.disabled=busy=false;previews()}
