@@ -89,7 +89,33 @@ export async function init(repo){
   heading.parentElement.append(nav)
   function go(type){by('tabs').querySelector('[value="'+type+'"]').click()}
   function front(){landing=true;arrange=false;picked='';reset();screen.scrollTop=0}
+  function woodWall(){
+    if(screen.style.getPropertyValue('--timber'))return
+    const canvas=el('canvas'),w=canvas.width=720,h=canvas.height=1080
+    const ctx=canvas.getContext('2d'),pixels=ctx.createImageData(w,h)
+    let seed=18277
+    function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+    for(let plank=0;plank<4;plank++){
+      const grain=Array.from({length:512},()=>rand()-.5)
+      const knotX=36+rand()*108,knotY=180+rand()*720
+      const tone=[0,-9,5,-4][plank]
+      for(let y=0;y<h;y++){
+        const angle=y*2*Math.PI/h,wave=4*Math.sin(angle+plank)+1.3*Math.sin(3*angle)+.4*Math.cos(8*angle)
+        for(let x=0;x<180;x++){
+          const i=(y*w+180*plank+x)*4,u=x-knotX,v=(y-knotY)*.41,r=Math.sqrt(u*u+v*v)
+          const bent=x+wave+u*26/(r+4)*Math.exp(-r/38)+.25*rand()
+          const ring=.5+.5*Math.sin(bent*.42+2*Math.sin(.08*bent)+plank)
+          const seam=x===0?-94:x===1?-53:x===2?-16:x===178?15:x===179?-40:0
+          const light=tone+seam+grain[Math.floor(2*bent)&511]*11+grain[Math.floor(.47*bent)&511]*9+rand()*10-5-11*ring**5+4*Math.cos(.09*bent)+3*Math.sin(angle*4+x*.04)-Math.exp(-r/11)*(44+19*Math.cos(r*1.45))
+          pixels.data[i]=202+light;pixels.data[i+1]=161+light;pixels.data[i+2]=122+light*.88;pixels.data[i+3]=255
+        }
+      }
+    }
+    ctx.putImageData(pixels,0,0)
+    screen.style.setProperty('--timber','url("'+canvas.toDataURL('image/jpeg',.88)+'")')
+  }
   function chrome(){
+    if(!landing&&kind==='book')woodWall()
     screen.classList.toggle('folio-open',!landing&&kind==='book')
     by('tabs').hidden=true
     scope.parentElement.hidden=landing
@@ -106,13 +132,17 @@ export async function init(repo){
     ring.append(value);return ring
   }
   const art={
-    'Ваза':'<path fill="#a86146" d="M26 39h18v14c0 9 18 12 16 28Q58 98 49 99H21Q10 94 10 80c0-16 16-18 16-27Z"/><path fill="none" stroke="#435d43" stroke-width="2" d="M35 40Q28 10 14 8M35 41Q38 18 60 13"/><path fill="#637858" d="M28 24Q2 24 5 2q21 4 23 22M40 28q4-25 28-21Q62 27 40 28M34 34Q15 39 11 25q15-3 23 9"/>',
-    'Свеча':'<path fill="#edac48" d="M35 10q-21 29 0 30Q51 37 35 10"/><rect x="16" y="42" width="38" height="57" rx="6" fill="#fff0cb"/><path fill="#c9a880" d="M16 69h38v17H16z"/>',
-    'Часы':'<rect x="4" y="90" width="62" height="10" rx="4" fill="#583e32"/><circle cx="35" cy="60" r="33" fill="#815941"/><circle cx="35" cy="60" r="26" fill="#fff4d9"/><path d="M35 40v20l14 7" fill="none" stroke="#473527" stroke-width="3"/>'
-  }
+  "Ваза": "<path d=\"M35 58Q45 33 30 5M35 58Q14 25 14 18M36 56Q55 30 52 12\" fill=\"none\" stroke=\"#455031\" stroke-width=\"1.4\"/><g transform=\"translate(35 8) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(43.948462546120645 11.8) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(23.075707956398425 15.6) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(41.941277172658396 19.4) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(37.67467896920297 23.2) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(24.494573903738857 27) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(46.32434803332925 30.799999999999997) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(30.41514299379193 34.599999999999994) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(29.78521253513724 38.4) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(46.5338326940254 42.199999999999996) rotate(-54)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><g transform=\"translate(24.84535514989795 46) rotate(52)\"><path d=\"M0 0Q-9 -4 0 -15Q8 -7 0 0\" fill=\"url(#@leaf)\"/><path d=\"M0 0L0 -12\" stroke=\"#bcc48a\" stroke-width=\".6\"/></g><circle cx=\"18\" cy=\"30\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"17\" cy=\"29\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"23\" cy=\"32\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"22\" cy=\"31\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"46\" cy=\"20\" r=\"3\" fill=\"url(#@red)\"/><circle cx=\"45\" cy=\"19\" r=\".9\" fill=\"#fff5ce\"/><path fill=\"url(#@clay)\" d=\"M26 48h18v10C44 67 69 71 53 96Q51 100 35 100T17 96C1 71 26 67 26 58Z\"/><ellipse cx=\"35\" cy=\"48\" rx=\"10\" ry=\"2\" fill=\"url(#@gold)\"/><path d=\"M13 80Q35 87 57 80M13 84Q35 91 57 84\" stroke=\"#ffe2ac\" opacity=\".76\" fill=\"none\"/>",
+  "Свеча": "<ellipse cx=\"35\" cy=\"95\" rx=\"29\" ry=\"5\" fill=\"url(#@gold)\"/><rect x=\"17\" y=\"50\" width=\"36\" height=\"45\" rx=\"5\" fill=\"url(#@wax)\"/><ellipse cx=\"35\" cy=\"51\" rx=\"18\" ry=\"4\" fill=\"#ffe5a3\"/><path d=\"M35 52l-1 -10\" stroke=\"#423128\" stroke-width=\"2\"/><g class=\"flame\"><circle cx=\"35\" cy=\"39\" r=\"34\" fill=\"url(#@glow)\"/><path d=\"M34 47Q23 43 36 23C33 31 49 44 34 47\" fill=\"#ffab39\"/><path d=\"M35 47Q29 43 35 34Q42 44 35 47\" fill=\"#fffbd2\"/></g><rect x=\"17\" y=\"73\" width=\"36\" height=\"10\" fill=\"url(#@red)\"/><path d=\"M35 70l2 6 5 2-5 2-2 6-2-6-5-2 5-2Z\" fill=\"#ffda86\"/>",
+  "Часы": "<rect x=\"4\" y=\"89\" width=\"62\" height=\"11\" rx=\"3\" fill=\"url(#@oak)\"/><circle cx=\"35\" cy=\"61\" r=\"33\" fill=\"url(#@oak)\"/><circle cx=\"35\" cy=\"61\" r=\"28\" fill=\"url(#@gold)\"/><circle cx=\"35\" cy=\"61\" r=\"24\" fill=\"#ffedc6\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(0 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(30 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(60 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(90 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(120 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(150 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(180 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(210 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(240 35 61)\"/><path d=\"M35 39v5\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(270 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(300 35 61)\"/><path d=\"M35 39v3\" stroke=\"#633d24\" stroke-width=\"1.4\" transform=\"rotate(330 35 61)\"/><path d=\"M24 53L35 61 50 49\" fill=\"none\" stroke=\"#3b2519\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"35\" cy=\"61\" r=\"3\" fill=\"#b56c2a\"/>",
+  "Ёлка": "<rect x=\"24\" y=\"80\" width=\"22\" height=\"20\" rx=\"3\" fill=\"url(#@gold)\"/><path d=\"M35 45Q18 68 3 83Q35 96 67 83Q52 68 35 45\" fill=\"url(#@pine)\"/><path d=\"M35 27Q23 50 13 65Q35 78 57 65Q47 50 35 27\" fill=\"url(#@pine)\"/><path d=\"M35 9Q28 32 23 47Q35 60 47 47Q42 32 35 9\" fill=\"url(#@pine)\"/><path d=\"M26 31Q34 38 44 33M18 55Q35 62 52 49M10 76Q36 86 58 70\" fill=\"none\" stroke=\"#edc07a\" stroke-width=\"1.4\"/><path d=\"M35 0l3 7 8 1-6 5 2 8-7-5-7 5 2-8-6-5 8-1Z\" fill=\"url(#@gold)\"/><circle cx=\"32\" cy=\"29\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"31\" cy=\"28\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"42\" cy=\"47\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"41\" cy=\"46\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"25\" cy=\"52\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"24\" cy=\"51\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"35\" cy=\"70\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"34\" cy=\"69\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"17\" cy=\"78\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"16\" cy=\"77\" r=\".9\" fill=\"#fff5ce\"/><circle cx=\"52\" cy=\"73\" r=\"3.5\" fill=\"url(#@red)\"/><circle cx=\"51\" cy=\"72\" r=\".9\" fill=\"#fff5ce\"/>",
+  "Подарки": "<g transform=\"translate(6 65)\"><rect width=\"43\" height=\"35\" rx=\"2\" fill=\"url(#@red)\"/><rect x=\"-1\" width=\"45\" height=\"7\" fill=\"url(#@red)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(21.5 0)\"><rect x=\"-3\" width=\"6\" height=\"35\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g><g transform=\"translate(36 74)\"><rect width=\"32\" height=\"26\" rx=\"2\" fill=\"url(#@pine)\"/><rect x=\"-1\" width=\"34\" height=\"7\" fill=\"url(#@pine)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(16 0)\"><rect x=\"-3\" width=\"6\" height=\"26\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g><g transform=\"translate(12 43)\"><rect width=\"30\" height=\"22\" rx=\"2\" fill=\"url(#@pine)\"/><rect x=\"-1\" width=\"32\" height=\"7\" fill=\"url(#@pine)\" stroke=\"#38160d\" stroke-opacity=\".4\"/><g transform=\"translate(15 0)\"><rect x=\"-3\" width=\"6\" height=\"22\" fill=\"url(#@gold)\"/><path d=\"M0 0C-22 0 -12 -18 0 0C22 0 12 -18 0 0\" fill=\"none\" stroke=\"#e3ae56\" stroke-width=\"3\"/></g></g>"
+}
+  let decorSeq=0
   function decor(name){
-    const n=el('span','studio-object')
-    n.innerHTML='<svg viewBox="0 0 70 100" aria-hidden="true">'+art[name]+'</svg>';return n
+    const n=el('span','studio-object'),prefix='deco'+(++decorSeq)+'-'
+    n.innerHTML=('<svg viewBox="0 0 70 100" aria-hidden="true"><defs><linearGradient id="@clay"><stop offset="0" stop-color="#693524"/><stop offset="0.2" stop-color="#ae5033"/><stop offset="0.4" stop-color="#e89668"/><stop offset="0.6" stop-color="#cc704b"/><stop offset="0.8" stop-color="#97442d"/><stop offset="1" stop-color="#54291f"/></linearGradient><linearGradient id="@gold"><stop offset="0" stop-color="#714121"/><stop offset="0.25" stop-color="#e2ac54"/><stop offset="0.5" stop-color="#ffe3a0"/><stop offset="0.75" stop-color="#c08031"/><stop offset="1" stop-color="#88522f"/></linearGradient><linearGradient id="@wax"><stop offset="0" stop-color="#b79a75"/><stop offset="0.25" stop-color="#f9e7bc"/><stop offset="0.5" stop-color="#fff4d9"/><stop offset="0.75" stop-color="#ecd0a1"/><stop offset="1" stop-color="#c2986a"/></linearGradient><linearGradient id="@pine"><stop offset="0" stop-color="#17382a"/><stop offset="0.3333333333333333" stop-color="#517455"/><stop offset="0.6666666666666666" stop-color="#284c36"/><stop offset="1" stop-color="#112e27"/></linearGradient><linearGradient id="@leaf"><stop offset="0" stop-color="#254632"/><stop offset="0.5" stop-color="#77945a"/><stop offset="1" stop-color="#436439"/></linearGradient><linearGradient id="@red"><stop offset="0" stop-color="#5d1219"/><stop offset="0.3333333333333333" stop-color="#de4f37"/><stop offset="0.6666666666666666" stop-color="#a52426"/><stop offset="1" stop-color="#61141d"/></linearGradient><linearGradient id="@glass"><stop offset="0" stop-color="#92b8bf"/><stop offset="0.3333333333333333" stop-color="#204654"/><stop offset="0.6666666666666666" stop-color="#0e2835"/><stop offset="1" stop-color="#47636b"/></linearGradient><linearGradient id="@oak"><stop offset="0" stop-color="#341d18"/><stop offset="0.25" stop-color="#925038"/><stop offset="0.5" stop-color="#c6804d"/><stop offset="0.75" stop-color="#633121"/><stop offset="1" stop-color="#371817"/></linearGradient><radialGradient id="@glow"><stop stop-color="#fffbd7"/><stop offset=".32" stop-color="#ffb646" stop-opacity=".67"/><stop offset="1" stop-color="#ff9633" stop-opacity="0"/></radialGradient></defs>'+art[name]+'</svg>').replaceAll('@',prefix)
+    return n
   }
   function fitBook(node,url,title){
     const img=photo(url,title)
@@ -172,6 +202,7 @@ export async function init(repo){
     const order=get('order',[]).filter(id=>id.startsWith('orn:')||all.some(b=>b.id===id))
     for(const r of all)if(!order.includes(r.id))order.push(r.id)
     const rack=el('div','studio-rack')
+    rack.classList.toggle('fairy',get('lights',true))
     const save=()=>{put('order',order);picked='';render()}
     controls.append(button(face?'Корешки':'Обложки',()=>{face=!face;put('face',face);for(const r of books)turns[r.id]=face;put('turns',turns);render()}),button(arrange?'Готово':'Расставить',()=>{arrange=!arrange;picked='';render()}),button('＋ Декор',()=>{
       head('На полку')
@@ -180,7 +211,8 @@ export async function init(repo){
         const b=button(name,()=>{order.push('orn:'+name+':'+Date.now());close();save()},'studio-orn')
         b.prepend(decor(name));opts.append(b)
       }
-      dialog.append(opts)
+      const on=get('lights',true)
+      dialog.append(opts,button(on?'Выключить гирлянды':'Включить гирлянды',()=>{put('lights',!on);close();render()},'btn btn-secondary'))
     }))
     out.append(controls)
     const turns=get('turns',{})
