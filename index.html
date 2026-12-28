@@ -210,6 +210,14 @@
 @keyframes winterGlow{0%{opacity:.05}60%{opacity:.85}100%{opacity:.35}}
 @keyframes candleLight{0%{transform:scale(.98,.94) rotate(3deg);opacity:.89}55%{transform:scale(1,1.08) rotate(-4deg)}100%{transform:rotate(2deg)}}
 }
+</style><style>
+#grow-dialog .orn-tabs{display:flex;gap:5px;background:var(--muted-panel);border-radius:16px;padding:4px;margin:10px 0}
+#grow-dialog .orn-tabs .chip{flex:1;font-size:13px;padding:10px 2px;white-space:nowrap}
+#grow-dialog .orn-tabs [aria-pressed=true]{background:var(--sage);color:var(--ink-on-sage)}
+#grow-dialog .orn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:50dvh;overflow-y:auto;overscroll-behavior:contain;align-items:stretch;padding:2px 1px 10px}
+#grow-dialog .orn-grid button{min-width:0;font-size:12px;line-height:1.2;padding:7px 1px;display:flex;flex-direction:column;align-items:center;overflow-wrap:anywhere}
+#grow-dialog .orn-grid .studio-object{width:min(66px,100%);margin:0 auto}
+@media(prefers-reduced-motion:no-preference){.coffee-steam{animation:coffeeRise 3s ease-in-out infinite}@keyframes coffeeRise{from{opacity:0;transform:translateY(6px)}45%{opacity:.9}to{opacity:0;transform:translateY(-9px)}}}
 </style></head>
 <body>
   <div id="login"></div>
@@ -568,6 +576,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=54"></script>
+  <script src="auth.js?v=55"></script>
 </body>
 </html>
