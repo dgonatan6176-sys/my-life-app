@@ -119,7 +119,7 @@ export async function init(repo,shelfRpc){
       }
       const jobs=Object.entries(local('queue',{}))
       if(jobs.length){
-        notice.hidden=false;notice.textContent='Синхронизация полки…'
+        notice.classList.add('shelf-saving');notice.hidden=false;notice.textContent='Синхронизация полки…'
         let next=0
         async function send(){
           while(next<jobs.length){
@@ -147,7 +147,7 @@ export async function init(repo,shelfRpc){
       notice.hidden=true
       if(needsRender&&!dialog.open&&!arrange){needsRender=false;render()}
     }catch{
-      notice.hidden=false;notice.textContent='Полка не синхронизирована. Повторим при подключении.'
+      notice.classList.remove('shelf-saving');notice.hidden=false;notice.textContent='Полка не синхронизирована. Повторим при подключении.'
     }finally{running=false;if(repeat){repeat=false;syncShelf()}}
   }
   const colors=['#365b50','#9b503d','#6c565d','#87612e','#425042','#635471','#aa674e','#433b36']
@@ -517,8 +517,8 @@ export async function init(repo,shelfRpc){
         tools()
       }
       const pos=pose(picked)
-      const face=button(wide(r)?'Корешком':'Обложкой',()=>{
-        turns[picked]=!wide(r)
+      const face=button(pos==='flat'?'Обложкой':wide(r)?'Корешком':'Обложкой',()=>{
+        turns[picked]=pos==='flat'||!wide(r)
         set(pos==='flat'?'up':pos)
       })
       bar.append(face)
@@ -572,7 +572,7 @@ export async function init(repo,shelfRpc){
       gap.remove()
       const first=rack.querySelector('.hanging:not(.drag-copy)')
       if(first&&first.offsetTop===0){
-        gap.style.height=first.previousElementSibling===frame?'170px':'0'
+        gap.style.height=!first.previousElementSibling?.matches('.studio-tile:not(.drag-copy),.book-pair,.book-pile')?'170px':'0'
         first.before(gap)
       }
     }
@@ -601,7 +601,7 @@ export async function init(repo,shelfRpc){
         }else items.append(t)
       }
       rack.querySelectorAll('.book-pair,.book-pile').forEach(n=>n.remove())
-      rack.append(items);hang()
+      rack.insertBefore(items,rack.querySelector('.drag-copy'));hang()
     }
     out.append(rack)
     layout()

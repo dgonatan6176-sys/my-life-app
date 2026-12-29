@@ -305,6 +305,11 @@
 #grow-content .studio-rack .studio-tile .photo-book{aspect-ratio: .2}
 #grow-content .studio-rack .studio-tile .studio-cover.photo-book{aspect-ratio:.68}
 @media(prefers-reduced-motion:reduce){#grow-content .studio-tile>*{transition:none}}
+
+#screen-growth .shelf-saving{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+#grow-content .studio-rack .studio-tile.picked>*{translate:none}
+#grow-content .studio-rack .studio-tile[data-pose=flat].picked>*{outline-offset:-2px}
+#grow-content .studio-rack .studio-tile[data-pose=flat] .studio-spine{transition:none}
 </style></head>
 <body>
   <div id="login"></div>
@@ -663,6 +668,6 @@
   </div>
 
   </template>
-  <script src="auth.js?v=61"></script>
+  <script src="auth.js?v=62"></script>
 </body>
 </html>
