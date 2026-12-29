@@ -438,7 +438,7 @@ input{border:1px solid var(--line);background:var(--surface-hi);box-shadow:none;
         try{
           const {mount}=await import('./pilot/ui.js?v=19');
           const {cachedRpc}=await import('./plant-model.js?v=2');
-          const growth=await import('./growth.js?v=15');
+          const growth=await import('./growth.js?v=19');
           if(stopped)return;
           const rpc=cachedRpc((action,body)=>plannerRpc(action,body,'growth'));
           window.ModoGrowth=await mount(user.id,rpc,growth);
