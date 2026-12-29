@@ -493,7 +493,12 @@ export async function init(repo,shelfRpc){
     rack.dataset.edit=String(arrange)
     // The shelf RPC merges boolean flags individually, including each book's orientation.
     const poses=['left','right','flat']
-    const pose=id=>poses.find(p=>turns['pose:'+p+':'+id])||'up'
+    const pose=id=>{
+      const saved=poses.find(p=>turns['pose:'+p+':'+id])||'up'
+      // Older layouts may contain a tilt on a face-out book.
+      if((saved==='left'||saved==='right')&&map.has(id)&&wide(map.get(id)))return 'up'
+      return saved
+    }
     const map=new Map(books.map(r=>[r.id,r])),tiles=new Map()
     const bar=el('div','placement'),motion=new Map()
     const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -519,15 +524,17 @@ export async function init(repo,shelfRpc){
       const pos=pose(picked)
       const face=button(pos==='flat'?'Обложкой':wide(r)?'Корешком':'Обложкой',()=>{
         turns[picked]=pos==='flat'||!wide(r)
-        set(pos==='flat'?'up':pos)
+        set('up')
       })
       bar.append(face)
       for(const [key,label] of [['left','Влево'],['up','Ровно'],['right','Вправо'],['flat','Лёжа']]){
+        if(pos!=='flat'&&wide(r)&&(key==='left'||key==='right'))continue
         const b=button(label,()=>set(key))
         b.setAttribute('aria-pressed',String(pos===key))
         bar.append(b)
       }
       const hint=pos==='flat'?'Соседние лежащие книги собираются в стопку до 5 штук.':
+        wide(r)?'Чтобы наклонить книгу, поверни её корешком.':
         pos!=='up'&&!tiles.get(picked).closest('.book-pair')?'Для наклона поставь рядом вертикальную книгу.':'Выбери второй предмет для обмена местами.'
       bar.append(el('small','card-text',hint))
     }
@@ -979,7 +986,7 @@ export async function init(repo,shelfRpc){
         await repo.save(data,false)
         if(design){
           design.save(data.createdAt)
-          if(old&&images[0]&&old.image?.[0]!==images[0])put('turns',{...get('turns',{}),[old.id]:true})
+          if(old&&images[0]&&old.image?.[0]!==images[0])put('turns',{...get('turns',{}),[old.id]:true,['pose:left:'+old.id]:false,['pose:right:'+old.id]:false})
         }
         if(type==='workout'&&!namesOfSports().includes(data.title))put('sports',[...namesOfSports(),data.title])
         close()
