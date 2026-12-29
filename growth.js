@@ -491,74 +491,200 @@ export async function init(repo,shelfRpc){
     const turns=get('turns',{})
     const wide=r=>turns[r.id]??(legacyFace||!!(r.image?.[0]&&!meta(r).spine))
     rack.dataset.edit=String(arrange)
-    const current=books.find(r=>r.id===picked)
-    if(arrange){
-      if(current)out.append(button(wide(current)?'Повернуть корешком':'Повернуть обложкой',()=>{turns[picked]=!wide(current);put('turns',turns);render()}))
-      out.append(el('small','card-text',picked?'Коснись второго предмета, чтобы поменять их местами.':'Перетащи предмет или коснись книги, чтобы её повернуть.'))
-      if(picked.startsWith('orn:'))out.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
+    // The shelf RPC merges boolean flags individually, including each book's orientation.
+    const poses=['left','right','flat']
+    const pose=id=>poses.find(p=>turns['pose:'+p+':'+id])||'up'
+    const map=new Map(books.map(r=>[r.id,r])),tiles=new Map()
+    const bar=el('div','placement'),motion=new Map()
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+    if(arrange)out.append(bar)
+    function paint(tile,r){
+      tile.replaceChildren(cover(r,pose(r.id)!=='flat'&&wide(r)))
     }
-    const map=new Map(books.map(r=>[r.id,r]))
+    function tools(){
+      bar.replaceChildren()
+      for(const [id,t] of tiles)t.classList.toggle('picked',id===picked)
+      const r=map.get(picked)
+      if(!r){
+        bar.append(el('small','card-text',picked?'Выбери предмет для обмена':'Перетащи предмет или выбери книгу для настройки'))
+        if(picked)bar.append(button('Убрать декор',()=>{order.splice(order.indexOf(picked),1);save()}))
+        return
+      }
+      const set=p=>{
+        for(const key of poses)turns['pose:'+key+':'+picked]=key===p
+        put('turns',turns)
+        animate(()=>{paint(tiles.get(picked),r);layout()})
+        tools()
+      }
+      const pos=pose(picked)
+      const face=button(wide(r)?'Корешком':'Обложкой',()=>{
+        turns[picked]=!wide(r)
+        set(pos==='flat'?'up':pos)
+      })
+      bar.append(face)
+      for(const [key,label] of [['left','Влево'],['up','Ровно'],['right','Вправо'],['flat','Лёжа']]){
+        const b=button(label,()=>set(key))
+        b.setAttribute('aria-pressed',String(pos===key))
+        bar.append(b)
+      }
+      const hint=pos==='flat'?'Соседние лежащие книги собираются в стопку до 5 штук.':
+        pos!=='up'&&!tiles.get(picked).closest('.book-pair')?'Для наклона поставь рядом вертикальную книгу.':'Выбери второй предмет для обмена местами.'
+      bar.append(el('small','card-text',hint))
+    }
+    function rects(){
+      return new Map([...tiles].map(([id,t])=>[id,t.getBoundingClientRect()]))
+    }
+    function animate(change,from=rects()){
+      for(const a of motion.values())a.cancel()
+      motion.clear()
+      change()
+      if(reduced.matches)return
+      const after=rects()
+      for(const [id,t] of tiles){
+        const a=from.get(id),b=after.get(id)
+        const x=a.left-b.left,y=a.bottom-b.bottom
+        if(Math.abs(x)+Math.abs(y)<.5)continue
+        motion.set(id,t.animate([{translate:x+'px '+y+'px'},{translate:'0px 0px'}],
+          {duration:255,easing:'cubic-bezier(.2,.8,.25,1)'}))
+      }
+    }
     for(const id of order){
       const r=map.get(id),name=id.split(':')[1]
       if(!r&&!Object.hasOwn(art,name))continue
       const tile=button('',()=>{
         if(!arrange&&r)return show(r)
-        if(!arrange)arrange=true
-        if(!picked||picked===id){picked=picked?'':id;render();return}
+        if(!arrange){arrange=true;picked=id;render();return}
+        if(!picked||picked===id){picked=picked?'':id;tools();return}
         const a=order.indexOf(picked),b=order.indexOf(id)
-        if(a>=0){order[a]=id;order[b]=picked;save()}
+        if(a>=0){order[a]=id;order[b]=picked;picked='';tools();animate(layout);put('order',order)}
       },'studio-tile')
       tile.setAttribute('aria-label',r?r.title:name)
-      tile.classList.toggle('picked',picked===id)
-      tile.append(r?cover(r,wide(r)):decor(name))
+      if(r)paint(tile,r)
+      else tile.append(decor(name))
       if(!r&&name==='Журавлики')tile.classList.add('hanging')
       tile.dataset.key=id
       tile.style.setProperty('--book-h',(118+Array.from(id).reduce((a,b)=>a+b.charCodeAt(0),0)%20)+'px')
-      if(arrange){
-        let origin,drag=false,target
-        tile.onpointerdown=e=>{
-          if(!e.isPrimary||e.button!==0)return
-          origin=[e.clientX,e.clientY];tile.setPointerCapture(e.pointerId)
-        }
-        tile.onpointermove=e=>{
-          if(!origin||!e.isPrimary)return
-          const x=e.clientX-origin[0],y=e.clientY-origin[1]
-          if(!drag&&Math.hypot(x,y)<6)return
-          drag=true;tile.style.transform='translate('+x+'px,'+y+'px) scale(1.07)';tile.classList.add('flying')
-          target?.classList.remove('destination')
-          target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.studio-tile')
-          target?.classList.add('destination')
-        }
-        tile.onpointerup=tile.onpointercancel=e=>{
-          if(!origin||!e.isPrimary)return
-          origin=null
-          if(!drag)return
-          drag=false;tile.onclick=null
-          const dest=order.indexOf(target?.dataset.key)
-          if(e.type==='pointerup'&&dest>=0){order.splice(order.indexOf(id),1);order.splice(dest,0,id);save()}
-          else render()
-        }
-      }
-      rack.append(tile)
+      tiles.set(id,tile)
     }
-    if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
-    out.append(rack)
-    const first=rack.querySelector('.hanging')
-    if(first){
-      const gap=el('span','shelf-break')
-      gap.setAttribute('aria-hidden','true')
-      const layout=()=>{
-        gap.remove()
-        if(first.offsetTop===0){
-          gap.style.height=first.previousElementSibling===frame?'170px':'0'
-          first.before(gap)
-        }
+    const gap=el('span','shelf-break')
+    gap.setAttribute('aria-hidden','true')
+    function hang(){
+      gap.remove()
+      const first=rack.querySelector('.hanging:not(.drag-copy)')
+      if(first&&first.offsetTop===0){
+        gap.style.height=first.previousElementSibling===frame?'170px':'0'
+        first.before(gap)
       }
-      layout()
-      rackObserver=new ResizeObserver(layout)
-      for(const child of rack.querySelectorAll('.studio-tile'))rackObserver.observe(child)
+    }
+    function layout(){
+      const ids=order.filter(id=>tiles.has(id))
+      const items=document.createDocumentFragment()
+      let pile
+      for(const t of tiles.values())t.removeAttribute('data-pose')
+      for(let i=0;i<ids.length;i++){
+        const id=ids[i],t=tiles.get(id),next=ids[i+1]
+        if(map.has(id)&&pose(id)==='flat'){
+          if(!pile||pile.childElementCount===5){pile=el('div','book-pile');items.append(pile)}
+          t.dataset.pose='flat';pile.append(t);continue
+        }
+        pile=null
+        const right=pose(id)==='right'&&pose(next)==='up'
+        const left=pose(id)==='up'&&pose(next)==='left'
+        if(map.has(id)&&map.has(next)&&(left||right)){
+          const pair=el('div','book-pair')
+          const other=tiles.get(next)
+          ;(left?other:t).dataset.pose=left?'left':'right'
+          pair.append(t,other);items.append(pair);i++
+          if(right&&map.has(ids[i+1])&&pose(ids[i+1])==='left'&&!wide(map.get(next))){
+            const last=tiles.get(ids[++i]);last.dataset.pose='left';pair.append(last)
+          }
+        }else items.append(t)
+      }
+      rack.querySelectorAll('.book-pair,.book-pile').forEach(n=>n.remove())
+      rack.append(items);hang()
+    }
+    out.append(rack)
+    layout()
+    if(arrange)tools()
+    if(!books.length)rack.append(button(all.length?'Сбросить фильтры':'＋ Первая книга',()=>all.length?reset():editor('book'),'studio-first'))
+    if(rack.querySelector('.hanging')){
+      rackObserver=new ResizeObserver(hang)
+      for(const child of tiles.values())rackObserver.observe(child)
       rackObserver.observe(rack)
     }
+    if(!arrange)return
+    let drag,raf=0
+    rack.onpointerdown=e=>{
+      const t=e.target.closest('.studio-tile')
+      if(!t||!e.isPrimary||e.button!==0||drag)return
+      t.setPointerCapture(e.pointerId)
+      drag={t,id:t.dataset.key,p:e.pointerId,x:e.clientX,y:e.clientY,start:order.slice()}
+    }
+    function move(){
+      raf=0
+      const d=drag
+      if(!d?.copy||!rack.isConnected)return
+      const box=rack.getBoundingClientRect()
+      const x=d.cx-box.left,y=d.cy-box.top
+      d.copy.style.transform='translate3d('+(x-d.dx)+'px,'+(y-d.dy)+'px,0)'
+      // Hit-test fixed slots so a moving neighbour cannot trigger a second swap.
+      let nearest=d.index,best=Infinity
+      for(const slot of d.slots){
+        const score=Math.hypot(x-slot.x,y-slot.y)
+        if(score<best){best=score;nearest=slot.index}
+      }
+      if(nearest!==d.index&&best<150){
+        d.index=nearest
+        order.splice(0,order.length,...d.start)
+        order.splice(order.indexOf(d.id),1);order.splice(nearest,0,d.id)
+        animate(layout)
+      }
+      const bounds=screen.getBoundingClientRect()
+      const speed=Math.max(-12,Math.min(12,(d.cy-Math.min(innerHeight,bounds.bottom)+76)/4))
+      const up=Math.min(0,Math.max(-12,(d.cy-Math.max(0,bounds.top)-80)/4))
+      const old=screen.scrollTop
+      screen.scrollTop+=up||Math.max(0,speed)
+      if(old!==screen.scrollTop)raf=requestAnimationFrame(move)
+    }
+    rack.onpointermove=e=>{
+      const d=drag
+      if(!d||d.p!==e.pointerId)return
+      if(!d.copy){
+        if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return
+        rack.setPointerCapture(d.p)
+        const box=rack.getBoundingClientRect(),slots=rects(),r=slots.get(d.id)
+        d.dx=d.x-r.left;d.dy=d.y-r.top
+        d.index=order.indexOf(d.id)
+        d.slots=[...slots].map(([id,b])=>({index:order.indexOf(id),x:b.left+b.width/2-box.left,y:b.top+b.height/2-box.top}))
+        d.copy=d.t.cloneNode(true)
+        d.copy.classList.remove('picked')
+        d.copy.classList.add('drag-copy')
+        d.copy.setAttribute('aria-hidden','true');d.copy.tabIndex=-1
+        d.copy.style.width=r.width+'px'
+        rack.append(d.copy)
+        d.t.classList.add('place-holder')
+        picked='';tools()
+      }
+      d.cx=e.clientX;d.cy=e.clientY
+      if(!raf)raf=requestAnimationFrame(move)
+    }
+    function finish(e){
+      const d=drag
+      if(!d||d.p!==e.pointerId)return
+      if(!d.copy){drag=null;return}
+      cancelAnimationFrame(raf)
+      const commit=e.type==='pointerup'&&e.clientX>=0&&e.clientX<=innerWidth&&e.clientY>=0&&e.clientY<=innerHeight
+      if(commit){d.cx=e.clientX;d.cy=e.clientY;move();cancelAnimationFrame(raf)}
+      raf=0;drag=null
+      const from=rects()
+      from.set(d.id,d.copy.getBoundingClientRect())
+      d.copy.remove();d.t.classList.remove('place-holder')
+      if(!commit)order.splice(0,order.length,...d.start)
+      animate(layout,from)
+      if(commit&&order.some((id,i)=>id!==d.start[i]))put('order',order)
+    }
+    rack.onpointerup=rack.onpointercancel=finish
+    rack.onlostpointercapture=e=>{if(e.target===rack||!drag?.copy)finish(e)}
   }
   function rectify(src,quad,dest,height,widthScale=1){
     const [[x,y],[a,b],[c,d],[e,f]]=quad
